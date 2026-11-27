@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.0 · 2026-11-27
+
+- Third-node tiebreak. A mismatch no longer closes the job: it moves to `needs_tiebreak`, `assignTiebreak(wallet, now)` opens round 2 for a wallet that has not held a slot, and the third node's hash decides by 2-of-3 majority. The pair node in the minority is listed in `outliers`.
+- New terminal status `no_majority` when all three hashes differ (nobody paid, nobody flagged). The `mismatch` status is gone; a `mismatch` event records the two hashes instead.
+- Round 2 has the same deadlines, no-show replacement and expiry as round 1.
+- SPEC.md: "Third-node tiebreak", including why the pair's hashes must be withheld from the third node.
+
 ## v0.2.0 · 2026-11-27
 
 - Job state machine `MatchJob` for one job and two assigned wallets: both commit before either can reveal (`early_reveal` refused), one commitment per wallet (`already_committed`), copied commitments refused (`duplicate_commit`), reveals checked against the commitment (`bad_reveal`).
