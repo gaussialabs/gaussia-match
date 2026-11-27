@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.1 · 2026-11-27
+
+- Security: closes the tiebreak copy gap left to the operator in v0.3.0. New `MatchJob.publicSnapshot()` returns the state and event log with every revealed result hash set to `null` while the job is open, so a coordinator serving it can't leak the pair's hashes to the third node before it commits. Commitments stay visible. After the job closes nothing is hidden. Types `PublicJobSnapshot`, `PublicSlot`, `PublicJobEvent`.
+
 ## v0.9.0 · 2026-11-27
 
 - Solidity reference library `contracts/src/GaussiaMatch.sol`: `commitHash`, `verifyReveal`, `nodeScore`, `voteCommitHash` (reverts on a choice outside 1..3) and `candidateHash` (reverts unless finders are sorted, unique and non-empty). Not deployed; shipped in the package for a future contract to import.
