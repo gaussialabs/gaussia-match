@@ -64,8 +64,8 @@ describe("canonical JSON", () => {
   });
 
   it("the same data in a different key order and float noise hashes the same", () => {
-    const a = { tic: 261136679, signals: [{ period: 3.2860001, depth: 412.4 }] };
-    const b = { signals: [{ depth: 412.4000000001, period: 3.28600009999 }], tic: 261136679 };
+    const a = { tic: 1000001, signals: [{ period: 3.2860001, depth: 412.4 }] };
+    const b = { signals: [{ depth: 412.4000000001, period: 3.28600009999 }], tic: 1000001 };
     expect(resultHash(a)).toBe(resultHash(b));
   });
 
