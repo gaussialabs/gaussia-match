@@ -5,6 +5,7 @@ import { candidateHash, encodeCandidateFields, fromFixed9 } from "./candidate";
 import { canonicalJson, resultHash } from "./canonical";
 import { makeCommit, verifyReveal } from "./commit";
 import { InputError, idFromLabel, toBytes32, toResultHash32 } from "./hex";
+import { compareSignals, extractSignals } from "./tolerance";
 import { makeVoteCommit, VOTE_CHOICES, type VoteChoice, verifyVoteReveal } from "./votes";
 
 /** Exit codes. Documented in README "Exit codes". */
@@ -27,6 +28,8 @@ Usage
                                             sealed review vote: commitment, or check a reveal with --commit
   gaussia-match candidate --tic <id> --period <days> --epoch <btjd> --depth <ppm> --finder <addr>... [--seal <bytes32>]
                                             sealed candidate hash, or check a reveal against a seal with --seal
+  gaussia-match compare <a.json> <b.json> --period-tol <days> --epoch-tol <days> --depth-tol <fraction>
+                                            advisory: do two decoded results find the same signals within tolerances?
 
 Inputs
   --job-label <text>      instead of --job: job id = keccak256(utf8(text))
@@ -41,7 +44,7 @@ Options
 
 Exit codes
   0  ok, or the check passed
-  1  a check failed (a reveal does not open its commitment)
+  1  a check failed (a reveal does not open its commitment, compare found signals without a partner)
   2  usage or input error
 
 Spec: https://github.com/gaussialabs/gaussia-match/blob/main/SPEC.md
@@ -313,6 +316,52 @@ async function cmdCandidate(a: Args): Promise<Out> {
   };
 }
 
+function tolArg(f: Flags, k: string): number {
+  const v = Number(f.need(k));
+  if (!Number.isFinite(v) || v < 0) throw new UsageError(`--${k} must be a non-negative number`);
+  return v;
+}
+
+async function cmdCompare(a: Args): Promise<Out> {
+  const f = new Flags(a.flags, ["period-tol", "epoch-tol", "depth-tol"]);
+  const [fa, fb] = a.positional;
+  if (!fa || !fb || a.positional.length > 2) {
+    throw new UsageError("usage: gaussia-match compare <a.json> <b.json> --period-tol <d> --epoch-tol <d> --depth-tol <f>");
+  }
+  const tol = { period: tolArg(f, "period-tol"), epoch: tolArg(f, "epoch-tol"), depthRel: tolArg(f, "depth-tol") };
+  const ra = await readJsonFile(fa);
+  const rb = await readJsonFile(fb);
+  const sa = extractSignals(ra);
+  const sb = extractSignals(rb);
+  const rep = compareSignals(sa, sb, tol);
+  const ha = resultHash(ra);
+  const hb = resultHash(rb);
+  const n = (k: number) => `${k} signal${k === 1 ? "" : "s"}`;
+  const fmt = (x: number) => (x === 0 ? "0" : x.toPrecision(3));
+  const lines = [
+    rows([
+      ["a", `${fa}  (${n(sa.length)}, result_hash ${ha.slice(0, 12)}…)`],
+      ["b", `${fb}  (${n(sb.length)}, result_hash ${hb.slice(0, 12)}…)`],
+      ["hashes", ha === hb ? "equal: this job would verify" : "differ: this job would go to a tiebreak"],
+      ["tolerance", `period ${tol.period} d, epoch ${tol.epoch} d, depth ${tol.depthRel * 100}%`],
+    ]),
+    "",
+    ...rep.matched.map((m) => {
+      const s = sa[m.a] as { tic: number; period: number };
+      return `  MATCH  tic ${s.tic} P=${s.period}  dP=${fmt(m.delta.period)} d  dT0=${fmt(m.delta.epoch)} d (${m.delta.cycles} cycles)  dDepth=${fmt(m.delta.depthRel * 100)}%`;
+    }),
+    ...rep.onlyA.map((i) => `  ONLY A tic ${sa[i]?.tic} P=${sa[i]?.period}`),
+    ...rep.onlyB.map((i) => `  ONLY B tic ${sb[i]?.tic} P=${sb[i]?.period}`),
+    "",
+    `${rep.agree ? "AGREE" : "DIFFER"}  ${rep.matched.length} matched, ${rep.onlyA.length} only in a, ${rep.onlyB.length} only in b (advisory: only equal result hashes verify a job)`,
+  ];
+  return {
+    code: rep.agree ? EXIT.ok : EXIT.failed,
+    text: lines.join("\n"),
+    json: { ...rep, resultHashA: ha, resultHashB: hb, hashesEqual: ha === hb },
+  };
+}
+
 const COMMANDS: Record<string, (a: Args) => Promise<Out>> = {
   commit: cmdCommit,
   verify: cmdVerify,
@@ -320,6 +369,7 @@ const COMMANDS: Record<string, (a: Args) => Promise<Out>> = {
   assign: cmdAssign,
   vote: cmdVote,
   candidate: cmdCandidate,
+  compare: cmdCompare,
 };
 
 /** Run the CLI. Returns the exit code; never calls process.exit. */
