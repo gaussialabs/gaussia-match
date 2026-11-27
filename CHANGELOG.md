@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.0 · 2026-11-27
+
+- Sealed review votes: `voteCommitHash` = `keccak256(abi.encode(VOTE_DOMAIN, signalId, uint8 choice, voter, salt))` with choices `transit` (1), `not_transit` (2), `unsure` (3) and a domain tag `keccak256("gaussia.vote.v0")`. `makeVoteCommit`, `verifyVoteReveal`.
+- `VoteRound`: commit phase, then reveals only after commits close (`early_reveal`), one commitment per voter, optional allow-list, reveals checked against the commitment (`bad_reveal`), tally only after reveals close.
+- `tally({ threshold })`: `passed`, `rejected` or `undecided`. The threshold has no default because Gaussia has not fixed it.
+- CLI `gaussia-match vote`: make a vote commitment, or check a reveal with `--commit`.
+- SPEC.md: "Sealed votes".
+
 ## v0.4.0 · 2026-11-27
 
 - Deterministic node assignment `assignNodes`: per-wallet score `keccak256(abi.encode(bytes32 seed, bytes32 jobId, address wallet))`, lowest scores selected. Independent of list order and address case. Duplicate wallets count once and are reported; `exclude` picks a tiebreak or replacement node from the rest of the ranking. `nodeScore` for a single wallet.
