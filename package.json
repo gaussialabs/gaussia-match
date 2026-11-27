@@ -35,7 +35,7 @@
   "files": [
     "dist",
     "vectors",
-    "contracts/src",
+    "solidity/src",
     "SPEC.md"
   ],
   "sideEffects": false,
@@ -50,7 +50,7 @@
     "lint": "biome check src tests scripts",
     "vectors": "node scripts/gen-vectors.mjs",
     "prepare": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
-    "test:sol": "node scripts/gen-sol-vectors.mjs && cd contracts && forge test"
+    "test:sol": "node scripts/gen-sol-vectors.mjs && cd solidity && forge test"
   },
   "keywords": [
     "gaussia",

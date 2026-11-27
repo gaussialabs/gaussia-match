@@ -23,7 +23,7 @@ pnpm install                      # also builds dist/
 alias gaussia-match="node $PWD/dist/cli.js"
 ```
 
-`examples/` holds three illustrative results for the same job (`node-a` and `node-b` differ only in key order and float noise in the last digits, `node-c` has slightly different numbers) and a node list. The result fields are made up for the example: the real format belongs to the node software, which is not published yet. All output below is real.
+`examples/` holds three illustrative results for the same job (`node-a` and `node-b` differ only in key order and float noise in the last digits, `node-c` has slightly different numbers) and a node list. The result fields are made up for the example: the real format comes from the search step, [gaussia-search](https://github.com/gaussialabs/gaussia-search), whose `result.json` this library can hash as-is. All output below is real.
 
 **1. Hash a result.**
 
@@ -202,7 +202,7 @@ ok   sorted keys, no whitespace
 
 ## Solidity parity
 
-[`contracts/src/GaussiaMatch.sol`](contracts/src/GaussiaMatch.sol) is the same set of hashes in Solidity: `commitHash`, `verifyReveal`, `nodeScore`, `voteCommitHash` and `candidateHash` (which also enforces sorted, unique finders). `scripts/gen-sol-vectors.mjs` turns every JSON vector into a Foundry test, so `forge test` proves the EVM computes the same bytes as the TypeScript library:
+[`solidity/src/GaussiaMatch.sol`](solidity/src/GaussiaMatch.sol) is a Solidity **reference library** (not a contract, not deployed) with the same set of hashes in Solidity: `commitHash`, `verifyReveal`, `nodeScore`, `voteCommitHash` and `candidateHash` (which also enforces sorted, unique finders). `scripts/gen-sol-vectors.mjs` turns every JSON vector into a Foundry test, so `forge test` proves the EVM computes the same bytes as the TypeScript library:
 
 ```console
 $ pnpm test:sol
@@ -223,13 +223,13 @@ It is a library for a future contract to import. It is not deployed anywhere.
 
 ## Honest limits
 
-- Gaussia itself is at concept stage: no nodes, pools or contracts are live yet.
+- Gaussia's node network, pools and contracts are in progress. Nothing in this repo runs on-chain.
 - This is a library and a CLI. It does not run a network, a job queue or a contract, and it does not include the job coordinator service, which the Gaussia team runs at launch.
 - Assignment is only as fair as its seed. At launch the coordinator picks the seed (for example a later block hash) and runs the selection; anyone can recheck it from the published seed and node list. A block producer has some influence over a block hash.
 - In a tiebreak the pair has already revealed. Whoever runs the job (the coordinator at launch) must keep those two hashes from the third node until it commits, or it could copy one. `job.publicSnapshot()` is the view to serve: it replaces every revealed hash with `null` until the job closes. Serving the full `snapshot()` instead is the operator's mistake to avoid.
-- No contract is deployed. `contracts/src/GaussiaMatch.sol` is a Solidity reference library, tested against the vectors; the on-chain job, escrow and sealing contracts that would use it are planned.
+- No contract is deployed. `solidity/src/GaussiaMatch.sol` is a Solidity reference library of pure hash functions, tested against the vectors; the job, escrow and sealing contracts that would import it are in progress.
 - Rounding to 6 decimal places absorbs most float noise, not all: two values on either side of a rounding boundary still hash differently. Result files with duplicate keys are refused rather than guessed at.
-- The vote threshold is not decided yet, so `tally` requires you to pass one. The library does nothing about Sybil voters beyond an optional allow-list.
+- The vote threshold is still open (in progress), so `tally` requires you to pass one. The library does nothing about Sybil voters beyond an optional allow-list.
 - Candidate seals have no salt (see [SPEC.md](SPEC.md#sealed-candidates)). Nothing here writes a seal on-chain; the sealing contract is planned.
 - Specs are draft v0 and may change before v1.
 

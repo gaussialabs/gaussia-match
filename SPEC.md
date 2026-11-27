@@ -13,7 +13,7 @@ Status: draft v0. Values may change before v1. Nothing on-chain is deployed.
 
 ## Canonical JSON
 
-`result_hash` is how two nodes compare results without showing them. The result format itself (which fields a node returns for a job) belongs to the node software, gaussia-search, which is not published yet. This section fixes only how any JSON result is turned into bytes and hashed, so both sides of a match hash the same data the same way.
+`result_hash` is how two nodes compare results without showing them. The result format itself (which fields a node returns for a job) comes from the search step, gaussia-search (its `result.json`). This section fixes only how any JSON result is turned into bytes and hashed, so both sides of a match hash the same data the same way.
 
 Canonical JSON v0:
 
@@ -99,7 +99,7 @@ When the pair disagrees, the job goes to a third node and the outlier is flagged
    - equal to neither → `no_majority` (terminal): nobody is paid and nobody is flagged, because no result has two votes.
 4. A pair can't produce "equal to both": the two pair hashes differ by definition.
 
-Blindness in the tiebreak: by the time the third node is assigned, the pair has revealed. If the third node could see those two hashes before committing, it could copy one and always land in the majority. The revealed hashes must therefore be withheld from the third node until it commits. At launch the coordinator holds them. `publicSnapshot()` is the view meant for nodes and the public: while the job is open, every revealed result hash in slots and events is `null`; commitments stay visible because they hide the result. After the job closes, nothing is hidden. An on-chain version, where reveals are public, needs a different order (for example the third node committing before the pair reveals); that design is planned and not part of this spec yet.
+Blindness in the tiebreak: by the time the third node is assigned, the pair has revealed. If the third node could see those two hashes before committing, it could copy one and always land in the majority. The revealed hashes must therefore be withheld from the third node until it commits. At launch the coordinator holds them. `publicSnapshot()` is the view meant for nodes and the public: while the job is open, every revealed result hash in slots and events is `null`; commitments stay visible because they hide the result. After the job closes, nothing is hidden. An on-chain version, where reveals are public, needs a different order (for example the third node committing before the pair reveals); that design is in progress and outside this spec.
 
 ## Node assignment
 
@@ -136,7 +136,7 @@ Round rules (`VoteRound`, all times from the caller):
 2. Reveals while `commitDeadline <= now < revealDeadline`. Before that: `early_reveal`. After: `reveal_closed`. A reveal must open the voter's commitment (`bad_reveal`).
 3. Tally only once `now >= revealDeadline` (`not_closed`), so the count can't change after it is read.
 4. Unrevealed commitments count for no side (`unrevealed`).
-5. The caller passes the threshold. Gaussia has not fixed it yet (whitepaper: "a signal needs several matching votes"), so the library has no default.
+5. The caller passes the threshold. Gaussia has not fixed it (in progress; whitepaper: "a signal needs several matching votes"), so the library has no default.
    - `passed`: transit ≥ threshold and transit > not_transit.
    - `rejected`: not_transit ≥ threshold and not_transit > transit.
    - otherwise `undecided`. `unsure` votes are reported but never decide.
@@ -165,7 +165,7 @@ Example (cross-checked with Foundry `cast abi-encode` + `cast keccak`): tic 1000
 
 Reveal check (`verifyCandidate`): recompute the hash from the revealed values and compare it with the seal.
 
-Hidden until revealed, and its limit: there is no salt. The hash hides the values because guessing them means guessing a star, a period and an epoch to a nanoday and a depth to 10^-9 ppm at once. Someone who already has the exact same numbers (for example a node that ran the same job) can confirm a guess, but such a node is a finder already. When the reveal happens is not decided yet (whitepaper: "reveal timing TBD").
+Hidden until revealed, and its limit: there is no salt. The hash hides the values because guessing them means guessing a star, a period and an epoch to a nanoday and a depth to 10^-9 ppm at once. Someone who already has the exact same numbers (for example a node that ran the same job) can confirm a guess, but such a node is a finder already. When the reveal happens is still open (whitepaper: "reveal timing TBD").
 
 ## Tolerance compare (advisory)
 
@@ -182,7 +182,7 @@ The match rule is equal `result_hash`, and only that. The tolerance compare exis
 
 All three tolerances are required. Gaussia has not fixed values for them, so the library has no defaults.
 
-`extractSignals` accepts three shapes, because the node result format is not published yet: an array of signals, `{ signals: [...] }`, or `{ stars: [{ tic, signals: [...] }] }`.
+`extractSignals` accepts three shapes, because the node result format is in progress: an array of signals, `{ signals: [...] }`, or `{ stars: [{ tic, signals: [...] }] }`.
 
 ## Test vectors
 
@@ -192,9 +192,9 @@ All three tolerances are required. Gaussia has not fixed values for them, so the
 
 ## Solidity reference
 
-`contracts/src/GaussiaMatch.sol` implements the result commitment, the assignment score, the vote commitment and the candidate hash in Solidity, with the encodings above. `candidateHash` reverts unless finders are strictly ascending (sorted, no duplicates) and non-empty, so a contract can only store the canonical form. `voteCommitHash` reverts on a choice code outside 1..3.
+`solidity/src/GaussiaMatch.sol` (a reference library, not deployed) implements the result commitment, the assignment score, the vote commitment and the candidate hash in Solidity, with the encodings above. `candidateHash` reverts unless finders are strictly ascending (sorted, no duplicates) and non-empty, so a contract can only store the canonical form. `voteCommitHash` reverts on a choice code outside 1..3.
 
-`contracts/test/Vectors.t.sol` is generated from `vectors/` and asserts every vector in the EVM; `GaussiaMatch.t.sol` adds fuzz tests (a reveal opens only its own commitment; a vote commitment never equals a result commitment with the same fields). Both run in CI with Foundry.
+`solidity/test/Vectors.t.sol` is generated from `vectors/` and asserts every vector in the EVM; `GaussiaMatch.t.sol` adds fuzz tests (a reveal opens only its own commitment; a vote commitment never equals a result commitment with the same fields). Both run in CI with Foundry.
 
 ## Event log
 

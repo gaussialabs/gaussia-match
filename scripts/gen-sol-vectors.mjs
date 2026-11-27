@@ -1,4 +1,4 @@
-// Writes contracts/test/Vectors.t.sol: one Solidity test per JSON vector in vectors/.
+// Writes solidity/test/Vectors.t.sol: one Solidity test per JSON vector in vectors/.
 // `forge test` then checks that the EVM computes the same hashes as the TypeScript library.
 import { readFileSync, writeFileSync } from "node:fs";
 import { getAddress } from "viem";
@@ -66,5 +66,5 @@ contract VectorsTest {
 ${tests.join("\n\n")}
 }
 `;
-writeFileSync(new URL("../contracts/test/Vectors.t.sol", import.meta.url), src);
+writeFileSync(new URL("../solidity/test/Vectors.t.sol", import.meta.url), src);
 console.log(`${tests.length} solidity vector tests written`);

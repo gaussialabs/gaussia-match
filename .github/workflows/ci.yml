@@ -67,7 +67,7 @@ jobs:
       - name: Solidity vector tests are up to date
         run: |
           node scripts/gen-sol-vectors.mjs
-          git diff --exit-code contracts/test/Vectors.t.sol
+          git diff --exit-code solidity/test/Vectors.t.sol
       - name: forge test
-        working-directory: contracts
+        working-directory: solidity
         run: forge test -vv
