@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.0 · 2026-11-27
+
+- Sealed candidates: `candidateHash` = `keccak256(abi.encode(uint64 tic, uint256 period, uint256 epoch, uint256 depth, address[] finders))`. Period and epoch in days (epoch in BTJD), depth in ppm, all fixed point × 10^9, rounded half to even. Finders sorted by address, duplicates refused. Checked against a hand-built ABI encoding in the tests and against Foundry `cast` by hand.
+- `verifyCandidate`, `encodeCandidate`, `toFixed9` / `fromFixed9`, `normalizeFinders`.
+- CLI `gaussia-match candidate`, with `--seal` to check a reveal.
+- Fixed the package description.
+- SPEC.md: "Sealed candidates".
+
 ## v0.5.0 · 2026-11-27
 
 - Sealed review votes: `voteCommitHash` = `keccak256(abi.encode(VOTE_DOMAIN, signalId, uint8 choice, voter, salt))` with choices `transit` (1), `not_transit` (2), `unsure` (3) and a domain tag `keccak256("gaussia.vote.v0")`. `makeVoteCommit`, `verifyVoteReveal`.
