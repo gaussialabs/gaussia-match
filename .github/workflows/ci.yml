@@ -30,6 +30,12 @@ jobs:
           hash=abababababababababababababababababababababababababababababababab
           c=$(node dist/cli.js commit --job-label job-1 --result-hash $hash --wallet 0x1111111111111111111111111111111111111111 --salt $salt --json | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).commit")
           node dist/cli.js verify --commit $c --job-label job-1 --result-hash $hash --wallet 0x1111111111111111111111111111111111111111 --salt $salt
+      - name: Vectors are up to date
+        run: |
+          node scripts/gen-vectors.mjs
+          git diff --exit-code vectors/
+      - name: Canonical JSON vectors match in Python
+        run: python3 scripts/check-canonical.py
       - name: CJS and ESM entry points load
         run: |
           node -e "if (typeof require('./dist/index.cjs').commitHash !== 'function') process.exit(1)"
