@@ -9,8 +9,9 @@ This library is that commit-reveal step and the rules around it, in TypeScript, 
 - **Job state machine.** Two assigned nodes, both commit before either can reveal, commit and reveal deadlines, no-show replacement before anything is revealed, then `verified`, or a third-node tiebreak.
 - **Third-node tiebreak.** On a mismatch a third node runs the job; its result decides by 2-of-3 majority and the node in the minority is flagged as the outlier.
 - **Deterministic assignment.** `keccak256(abi.encode(seed, jobId, wallet))` per wallet, lowest scores win, duplicate wallets counted once. Anyone can recompute who should have got a job.
+- **Sealed votes.** Reviewers commit `transit`, `not_transit` or `unsure` with a salt, reveal only after commits close, and the tally applies a threshold you pass in. Reveals that don't match are refused.
 - **Canonical result hash.** Sorted keys, every number rounded half-even to 6 places, sha256. Two honest runs whose floats differ only in the last bits hash the same.
-- **CLI.** `gaussia-match commit | verify | result-hash | assign`, offline, `--json` everywhere.
+- **CLI.** `gaussia-match commit | verify | result-hash | assign | vote`, offline, `--json` everywhere.
 
 ## Quickstart
 
@@ -83,6 +84,31 @@ rank  wallet                                      score
 
 If those two disagree, the tiebreak node is the next one in the ranking: run it again with `--count 1 --exclude <A> --exclude <B>` and you get `0x5555…5555`.
 
+**5. A sealed review vote.**
+
+```console
+$ gaussia-match vote --signal-label signal/example-0001 --choice transit \
+    --wallet 0x3333333333333333333333333333333333333333 \
+    --salt 0x7777777777777777777777777777777777777777777777777777777777777777
+signal  0x931db5cc53fda3d9ac6f46200edbe834253ed078c23fe8eea2fead3759818437
+choice  transit
+voter   0x3333333333333333333333333333333333333333
+salt    0x7777777777777777777777777777777777777777777777777777777777777777
+commit  0x2ab998479ec5241d90d0cc8948f632dee141d77a057086c1c342d7054e00c4ad
+
+Salt given on the command line.
+```
+
+Revealing a different choice against that commitment fails:
+
+```console
+$ gaussia-match vote --signal-label signal/example-0001 --choice not_transit \
+    --wallet 0x3333333333333333333333333333333333333333 \
+    --salt 0x7777777777777777777777777777777777777777777777777777777777777777 \
+    --commit 0x2ab998479ec5241d90d0cc8948f632dee141d77a057086c1c342d7054e00c4ad
+FAIL  the vote reveal does not open commitment 0x2ab998479ec5241d90d0cc8948f632dee141d77a057086c1c342d7054e00c4ad
+```
+
 ## Library
 
 ```ts
@@ -125,7 +151,7 @@ ESM and CJS, with types. The library has no Node built-ins (salts use Web Crypto
 
 ## Spec
 
-[SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json), the [result commitment](SPEC.md#result-commitment), the [job state machine](SPEC.md#job-state-machine) the [third-node tiebreak](SPEC.md#third-node-tiebreak) and [node assignment](SPEC.md#node-assignment).
+[SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json), the [result commitment](SPEC.md#result-commitment), the [job state machine](SPEC.md#job-state-machine) the [third-node tiebreak](SPEC.md#third-node-tiebreak) [node assignment](SPEC.md#node-assignment) and [sealed votes](SPEC.md#sealed-votes).
 
 ## Exit codes
 
@@ -142,6 +168,7 @@ ESM and CJS, with types. The library has no Node built-ins (salts use Web Crypto
 - In a tiebreak the pair has already revealed. Whoever runs the job (the coordinator at launch) must keep those two hashes from the third node until it commits, or it could copy one. The library records them; withholding them is the operator's job.
 - The on-chain verifier contract is planned, not deployed. The encoding is plain `abi.encode` so it can verify these commitments without changes.
 - Rounding to 6 decimal places absorbs most float noise, not all: two values on either side of a rounding boundary still hash differently.
+- The vote threshold is not decided yet, so `tally` requires you to pass one. The library does nothing about Sybil voters beyond an optional allow-list.
 - Specs are draft v0 and may change before v1.
 
 ## License

@@ -116,6 +116,29 @@ The tiebreak node is `assignNodes` with `count: 1` and `exclude` = every wallet 
 
 Choosing the seed: it must not be known when the node set is fixed, or someone could register wallets that score low for a target job. A block hash of a block after the node set was fixed is one option. A block hash is not perfect randomness: the block's producer has some influence over it. At launch the coordinator picks the seed and runs this selection; publishing the seed, the node set and the result lets anyone check it. A seed source that no single party controls is planned for the on-chain version.
 
+## Sealed votes
+
+Reviewers vote on each signal: `transit`, `not_transit` or `unsure`. A vote is committed first and revealed only after commits close, so nobody sees a vote before casting theirs.
+
+```
+VOTE_DOMAIN = keccak256("gaussia.vote.v0")
+vote commit = keccak256(abi.encode(bytes32 VOTE_DOMAIN, bytes32 signalId, uint8 choice, address voter, bytes32 salt))
+choice codes: transit = 1, not_transit = 2, unsure = 3  (0 is never valid)
+```
+
+The domain word makes a vote commitment a different preimage from a result commitment, so one can never be passed off as the other.
+
+Round rules (`VoteRound`, all times from the caller):
+
+1. Commits while `now < commitDeadline`, one per voter (`already_committed`). An optional allow-list limits who may vote (`not_eligible`).
+2. Reveals while `commitDeadline <= now < revealDeadline`. Before that: `early_reveal`. After: `reveal_closed`. A reveal must open the voter's commitment (`bad_reveal`).
+3. Tally only once `now >= revealDeadline` (`not_closed`), so the count can't change after it is read.
+4. Unrevealed commitments count for no side (`unrevealed`).
+5. The caller passes the threshold. Gaussia has not fixed it yet (whitepaper: "a signal needs several matching votes"), so the library has no default.
+   - `passed`: transit ≥ threshold and transit > not_transit.
+   - `rejected`: not_transit ≥ threshold and not_transit > transit.
+   - otherwise `undecided`. `unsure` votes are reported but never decide.
+
 ## Event log
 
 The event log (`events`) records every assignment, commitment, reveal, no-show and close with its time, so a run can be audited or replayed.
