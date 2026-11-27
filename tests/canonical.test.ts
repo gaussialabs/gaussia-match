@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { canonicalJson, canonicalNumber, resultHash } from "../src/canonical";
+import { canonicalJson, canonicalNumber, parseJsonStrict, resultHash } from "../src/canonical";
 import { formatScaled, parseDecimalScaled, scaleHalfEven } from "../src/decimal";
 
 describe("decimal rounding", () => {
@@ -74,5 +74,26 @@ describe("canonical JSON", () => {
     const want = createHash("sha256").update(canonicalJson(v), "utf8").digest("hex");
     expect(resultHash(v)).toBe(want);
     expect(resultHash(v)).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("parseJsonStrict", () => {
+  it("parses like JSON.parse when keys are unique", () => {
+    const t = '{"a":{"b":[{"c":1},{"c":2}],"d":"x,\\"}{"},"e":[]}';
+    expect(parseJsonStrict(t)).toEqual(JSON.parse(t));
+  });
+
+  it("rejects duplicate keys at any depth, including escaped spellings", () => {
+    expect(() => parseJsonStrict('{"a":1,"a":2}')).toThrow(/duplicate key "a" in \$/);
+    expect(() => parseJsonStrict('{"x":{"stars":[{"tic":1,"tic":2}]}}')).toThrow(/duplicate key "tic" in \$\.x\.stars\[\]/);
+    expect(() => parseJsonStrict('{"a":1,"\\u0061":2}')).toThrow(/duplicate key "a"/);
+  });
+
+  it("the same key in sibling objects is fine", () => {
+    expect(parseJsonStrict('[{"a":1},{"a":2}]')).toEqual([{ a: 1 }, { a: 2 }]);
+  });
+
+  it("still reports syntax errors", () => {
+    expect(() => parseJsonStrict('{"a":')).toThrow(SyntaxError);
   });
 });

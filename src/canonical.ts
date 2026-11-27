@@ -59,3 +59,51 @@ function write(v: unknown, d: number, path: string): string {
 export function resultHash(value: unknown, decimals = CANONICAL_DECIMALS): string {
   return (sha256(toBytes(canonicalJson(value, decimals))) as Hex).slice(2);
 }
+
+/**
+ * JSON.parse, but duplicate object keys are an error. JSON.parse silently
+ * keeps the last duplicate and other parsers keep the first, so a file with
+ * duplicate keys could hash differently on two nodes. Throws InputError
+ * naming the key and its path.
+ */
+export function parseJsonStrict(text: string): unknown {
+  const value = JSON.parse(text); // syntax errors first, with the platform's message
+  // The text is valid JSON from here on, so a light scan is enough.
+  const stack: { keys: Set<string> | null; path: string; expectKey: boolean; pending?: string }[] = [];
+  let i = 0;
+  const n = text.length;
+  const top = () => stack[stack.length - 1];
+  const childPath = (): string => {
+    const t = top();
+    if (!t) return "$";
+    return t.keys ? `${t.path}.${t.pending ?? "?"}` : `${t.path}[]`;
+  };
+  while (i < n) {
+    const ch = text[i] as string;
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < n && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+      const t = top();
+      if (t?.keys && t.expectKey) {
+        const key = JSON.parse(text.slice(i, j + 1)) as string;
+        if (t.keys.has(key)) throw new InputError(`duplicate key "${key}" in ${t.path}`);
+        t.keys.add(key);
+        t.pending = key;
+        t.expectKey = false;
+      }
+      i = j + 1;
+      continue;
+    }
+    if (ch === "{" || ch === "[") {
+      const path = childPath();
+      stack.push({ keys: ch === "{" ? new Set() : null, path, expectKey: ch === "{" });
+    } else if (ch === "}" || ch === "]") {
+      stack.pop();
+    } else if (ch === ",") {
+      const t = top();
+      if (t?.keys) t.expectKey = true;
+    }
+    i++;
+  }
+  return value;
+}

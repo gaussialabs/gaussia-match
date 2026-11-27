@@ -50,6 +50,17 @@ describe("cli: commitments", () => {
     expect(c.resultHash).toBe(`0x${out.resultHash}`);
   });
 
+  it("a result file with a duplicate key is refused (exit 2) instead of hashed", async () => {
+    const f = join(tmp, "dup.json");
+    await writeFile(f, '{ "tic": 1, "tic": 2 }');
+    const r = await run("result-hash", f);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain('duplicate key "tic"');
+    const bom = join(tmp, "bom.json");
+    await writeFile(bom, '\ufeff{"a":1}');
+    expect((await run("result-hash", bom)).code).toBe(0);
+  });
+
   it("usage errors exit 2", async () => {
     expect((await run("commit", "--wallet", A)).code).toBe(2);
     expect((await run("commit", "--job", "0x12", "--result-hash", H, "--wallet", A)).code).toBe(2);

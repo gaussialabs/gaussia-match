@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { version } from "../package.json";
 import { assignNodes } from "./assign";
 import { candidateHash, encodeCandidateFields, fromFixed9 } from "./candidate";
-import { canonicalJson, resultHash } from "./canonical";
+import { canonicalJson, parseJsonStrict, resultHash } from "./canonical";
 import { makeCommit, verifyReveal } from "./commit";
 import { InputError, idFromLabel, toBytes32, toResultHash32 } from "./hex";
 import { compareSignals, extractSignals } from "./tolerance";
@@ -132,8 +132,9 @@ async function readJsonFile(path: string): Promise<unknown> {
     throw new InputError(`cannot read ${path}: ${(e as Error).message}`);
   }
   try {
-    return JSON.parse(raw);
+    return parseJsonStrict(raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw);
   } catch (e) {
+    if (e instanceof InputError) throw new InputError(`${path}: ${e.message}`);
     throw new InputError(`${path} is not valid JSON: ${(e as Error).message}`);
   }
 }

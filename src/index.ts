@@ -1,4 +1,4 @@
-export { CANONICAL_DECIMALS, canonicalJson, canonicalNumber, type JsonValue, resultHash } from "./canonical";
+export { CANONICAL_DECIMALS, canonicalJson, canonicalNumber, type JsonValue, parseJsonStrict, resultHash } from "./canonical";
 export {
   COMMIT_ABI,
   type CommitFields,
