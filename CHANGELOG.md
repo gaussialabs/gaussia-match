@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.8.0 · 2026-11-27
+
+- JSON test vectors in `vectors/` for canonical JSON, result commitments (with ABI encoding), node assignment (full rankings), sealed votes and sealed candidates. Shipped in the package. `scripts/gen-vectors.mjs` regenerates them; CI fails if the committed files drift.
+- `scripts/check-canonical.py`: an independent Python implementation of canonical JSON v0; all 12 canonical vectors match. Runs in CI.
+- Property tests (fast-check): a result commitment changes when any field changes, a vote commitment changes with the choice, a candidate hash changes when any quantity moves by one fixed-point unit, canonical JSON is idempotent and key-order independent.
+- SPEC.md: "Test vectors".
+
 ## v0.7.0 · 2026-11-27
 
 - Advisory tolerance compare: `compareSignal` checks tic, period, epoch folded by whole periods, and relative depth against tolerances the caller passes (no defaults). `compareSignals` pairs two signal lists and reports leftovers. `extractSignals` reads three result shapes.
