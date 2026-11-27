@@ -25,3 +25,20 @@ export {
   type SlotStatus,
 } from "./job";
 export { ASSIGN_ABI, type AssignInput, type Assignment, assignNodes, nodeScore, type RankedNode } from "./assign";
+export {
+  makeVoteCommit,
+  type Tally,
+  type TallyOptions,
+  VOTE_ABI,
+  VOTE_CHOICES,
+  VOTE_CODE,
+  VOTE_DOMAIN,
+  type VoteChoice,
+  VoteError,
+  type VoteErrorCode,
+  type VoteInput,
+  VoteRound,
+  type VoteRoundConfig,
+  verifyVoteReveal,
+  voteCommitHash,
+} from "./votes";
