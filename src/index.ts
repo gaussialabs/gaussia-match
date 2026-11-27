@@ -12,3 +12,15 @@ export {
 } from "./commit";
 export { formatScaled, parseDecimalScaled, scaleHalfEven } from "./decimal";
 export { InputError, idFromLabel, randomBytes32, sameAddress, toAddress, toBytes32, toResultHash32 } from "./hex";
+export {
+  type JobEvent,
+  type JobOutcome,
+  type JobSnapshot,
+  type JobStatus,
+  MatchError,
+  type MatchErrorCode,
+  MatchJob,
+  type MatchJobConfig,
+  type Slot,
+  type SlotStatus,
+} from "./job";
