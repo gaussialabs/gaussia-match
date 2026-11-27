@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.0 · 2026-11-27
+
+- Deterministic node assignment `assignNodes`: per-wallet score `keccak256(abi.encode(bytes32 seed, bytes32 jobId, address wallet))`, lowest scores selected. Independent of list order and address case. Duplicate wallets count once and are reported; `exclude` picks a tiebreak or replacement node from the rest of the ranking. `nodeScore` for a single wallet.
+- CLI `gaussia-match assign --seed --job --nodes <file> [--count] [--exclude]...`. The nodes file is a JSON array of wallets or of objects with a `wallet` field.
+- `examples/nodes.json`.
+- SPEC.md: "Node assignment", including what a seed must and can't guarantee.
+
 ## v0.3.0 · 2026-11-27
 
 - Third-node tiebreak. A mismatch no longer closes the job: it moves to `needs_tiebreak`, `assignTiebreak(wallet, now)` opens round 2 for a wallet that has not held a slot, and the third node's hash decides by 2-of-3 majority. The pair node in the minority is listed in `outliers`.
