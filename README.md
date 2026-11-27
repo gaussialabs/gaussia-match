@@ -6,7 +6,8 @@ This library is that commit-reveal step and the rules around it, in TypeScript, 
 
 - **Result commitments.** `keccak256(abi.encode(jobId, resultHash, wallet, salt))`, bound to the node's wallet, with a 32-byte random salt.
 - **Reveal check.** `verifyReveal` tells you if a reveal opens a commitment.
-- **Job state machine.** Two assigned nodes, both commit before either can reveal, commit and reveal deadlines, no-show replacement before anything is revealed, then `verified` or `mismatch`.
+- **Job state machine.** Two assigned nodes, both commit before either can reveal, commit and reveal deadlines, no-show replacement before anything is revealed, then `verified`, or a third-node tiebreak.
+- **Third-node tiebreak.** On a mismatch a third node runs the job; its result decides by 2-of-3 majority and the node in the minority is flagged as the outlier.
 - **Canonical result hash.** Sorted keys, every number rounded half-even to 6 places, sha256. Two honest runs whose floats differ only in the last bits hash the same.
 - **CLI.** `gaussia-match commit | verify | result-hash`, offline, `--json` everywhere.
 
@@ -86,13 +87,23 @@ job.reveal(walletB, revealB, 50);
 job.outcome(); // { status: "verified", resultHash, agreed: [walletA, walletB], noShows: [] }
 ```
 
-A node that misses the commit deadline is flagged and its slot can go to a replacement (`job.replace(wallet, now)`). A node that misses the reveal deadline expires the job. The full rules are in [SPEC.md](SPEC.md#job-state-machine).
+A node that misses the commit deadline is flagged and its slot can go to a replacement (`job.replace(wallet, now)`). A node that misses the reveal deadline expires the job. If the pair disagrees, the job waits for a third node:
+
+```ts
+job.status;                     // "needs_tiebreak"
+job.assignTiebreak(walletC, 60);
+job.commit(walletC, commitC, 70);
+job.reveal(walletC, revealC, 80);
+job.outcome(); // { status: "verified", agreed: [walletA, walletC], outliers: [walletB], ... }
+```
+
+Three different hashes end as `no_majority`: nobody is paid, nobody is flagged. The full rules are in [SPEC.md](SPEC.md#job-state-machine) and [SPEC.md](SPEC.md#third-node-tiebreak).
 
 ESM and CJS, with types. The library has no Node built-ins (salts use Web Crypto), so it also runs in browsers and edge runtimes. The CLI needs Node 20+.
 
 ## Spec
 
-[SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json), the [result commitment](SPEC.md#result-commitment) and the [job state machine](SPEC.md#job-state-machine).
+[SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json), the [result commitment](SPEC.md#result-commitment), the [job state machine](SPEC.md#job-state-machine) and the [third-node tiebreak](SPEC.md#third-node-tiebreak).
 
 ## Exit codes
 
@@ -105,7 +116,7 @@ ESM and CJS, with types. The library has no Node built-ins (salts use Web Crypto
 ## Honest limits
 
 - This is a library and a CLI. It does not run a network, a job queue or a contract. At launch the Gaussia team runs the job coordinator, which uses this code; that role is shown openly in the app.
-- A `mismatch` is terminal in this version. The third-node tiebreak from the whitepaper is planned for the next release.
+- In a tiebreak the pair has already revealed. Whoever runs the job (the coordinator at launch) must keep those two hashes from the third node until it commits, or it could copy one. The library records them; withholding them is the operator's job.
 - The on-chain verifier contract is planned, not deployed. The encoding is plain `abi.encode` so it can verify these commitments without changes.
 - Rounding to 6 decimal places absorbs most float noise, not all: two values on either side of a rounding boundary still hash differently.
 - Specs are draft v0 and may change before v1.

@@ -66,7 +66,7 @@ One job, two assigned wallets (`MatchJob`). All times come from the caller (`now
 ```
             commit A, commit B                 reveal A, reveal B
 committing ───────────────────▶ revealing ───────────────────────▶ verified (hashes equal)
-    │                              │                           └─▶ mismatch (hashes differ)
+    │                              │                           └─▶ needs_tiebreak (hashes differ)
     │ commit deadline,             │ reveal deadline,
     │ someone missing              │ someone missing
     ▼                              ▼
@@ -83,7 +83,22 @@ Rules:
 4. A reveal must open the slot's commitment with this job's id and the slot's wallet (`bad_reveal` otherwise). A refused reveal can be retried with the right data until the deadline.
 5. Commit deadline passed with a slot still empty: that wallet is flagged `no_show` and the job is `needs_replacement`. Nothing has been revealed, so `replace(wallet)` can give the slot to a new wallet, which commits blind. A wallet that held any slot on the job can't take another (`duplicate_wallet`). Once every empty slot is filled, a fresh commit window starts.
 6. Reveal deadline passed with a slot unrevealed: that wallet is flagged `no_show` and the job is `expired` (terminal). Reveals have started, so an answer may already be public; the round can't continue blind. The coordinator re-queues the job as a new job.
-7. Both slots revealed: equal result hashes → `verified`, and `agreed` lists both wallets (the ones the pool pays). Different hashes → `mismatch`.
+7. Both slots revealed: equal result hashes → `verified`, and `agreed` lists both wallets (the ones the pool pays). Different hashes → `needs_tiebreak` (see below).
 8. Time never goes backwards (`clock_backwards`).
+
+## Third-node tiebreak
+
+When the pair disagrees, the job goes to a third node and the outlier is flagged.
+
+1. In `needs_tiebreak` the coordinator calls `assignTiebreak(wallet, now)`. The wallet must not have held any slot on this job (`duplicate_wallet`). Use `assignNodes` with `exclude` set to `job.usedWallets()` to pick it deterministically (from v0.4.0).
+2. Round 2 has one slot. It follows the same rules as round 1: commit within `commitWindow` of the assignment, reveal within `revealWindow` of the commitment, commit no-show → `needs_replacement`, reveal no-show → `expired`. The pair can't commit or reveal again (`not_assigned`).
+3. The third node's hash decides by 2-of-3 majority:
+   - equal to one of the pair's hashes → `verified` with that hash; `agreed` = that pair node and the third node; the other pair node is listed in `outliers`.
+   - equal to neither → `no_majority` (terminal): nobody is paid and nobody is flagged, because no result has two votes.
+4. A pair can't produce "equal to both": the two pair hashes differ by definition.
+
+Blindness in the tiebreak: by the time the third node is assigned, the pair has revealed. If the third node could see those two hashes before committing, it could copy one and always land in the majority. The revealed hashes must therefore be withheld from the third node until it commits. At launch the coordinator holds them. An on-chain version, where reveals are public, needs a different order (for example the third node committing before the pair reveals); that design is planned and not part of this spec yet.
+
+## Event log
 
 The event log (`events`) records every assignment, commitment, reveal, no-show and close with its time, so a run can be audited or replayed.
