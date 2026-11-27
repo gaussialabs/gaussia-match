@@ -190,6 +190,12 @@ All three tolerances are required. Gaussia has not fixed values for them, so the
 
 `scripts/gen-vectors.mjs` regenerates them from fixed inputs; CI regenerates and fails if they differ from the committed files.
 
+## Solidity reference
+
+`contracts/src/GaussiaMatch.sol` implements the result commitment, the assignment score, the vote commitment and the candidate hash in Solidity, with the encodings above. `candidateHash` reverts unless finders are strictly ascending (sorted, no duplicates) and non-empty, so a contract can only store the canonical form. `voteCommitHash` reverts on a choice code outside 1..3.
+
+`contracts/test/Vectors.t.sol` is generated from `vectors/` and asserts every vector in the EVM; `GaussiaMatch.t.sol` adds fuzz tests (a reveal opens only its own commitment; a vote commitment never equals a result commitment with the same fields). Both run in CI with Foundry.
+
 ## Event log
 
 The event log (`events`) records every assignment, commitment, reveal, no-show and close with its time, so a run can be audited or replayed.

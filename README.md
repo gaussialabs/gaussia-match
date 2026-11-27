@@ -200,6 +200,19 @@ ok   sorted keys, no whitespace
 12/12 canonical vectors match in Python
 ```
 
+## Solidity parity
+
+[`contracts/src/GaussiaMatch.sol`](contracts/src/GaussiaMatch.sol) is the same set of hashes in Solidity: `commitHash`, `verifyReveal`, `nodeScore`, `voteCommitHash` and `candidateHash` (which also enforces sorted, unique finders). `scripts/gen-sol-vectors.mjs` turns every JSON vector into a Foundry test, so `forge test` proves the EVM computes the same bytes as the TypeScript library:
+
+```console
+$ pnpm test:sol
+15 solidity vector tests written
+...
+Ran 2 test suites in 7.48ms (6.06ms CPU time): 20 tests passed, 0 failed, 0 skipped (20 total tests)
+```
+
+It is a library for a future contract to import. It is not deployed anywhere.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -213,7 +226,7 @@ ok   sorted keys, no whitespace
 - This is a library and a CLI. It does not run a network, a job queue or a contract. At launch the Gaussia team runs the job coordinator, which uses this code; that role is shown openly in the app.
 - Assignment is only as fair as its seed. At launch the coordinator picks the seed (for example a later block hash) and runs the selection; anyone can recheck it from the published seed and node list. A block producer has some influence over a block hash.
 - In a tiebreak the pair has already revealed. Whoever runs the job (the coordinator at launch) must keep those two hashes from the third node until it commits, or it could copy one. The library records them; withholding them is the operator's job.
-- The on-chain verifier contract is planned, not deployed. The encoding is plain `abi.encode` so it can verify these commitments without changes.
+- No contract is deployed. `contracts/src/GaussiaMatch.sol` is a Solidity reference library, tested against the vectors; the on-chain job, escrow and sealing contracts that would use it are planned.
 - Rounding to 6 decimal places absorbs most float noise, not all: two values on either side of a rounding boundary still hash differently.
 - The vote threshold is not decided yet, so `tally` requires you to pass one. The library does nothing about Sybil voters beyond an optional allow-list.
 - Candidate seals have no salt (see [SPEC.md](SPEC.md#sealed-candidates)). Nothing here writes a seal on-chain; the sealing contract is planned.
