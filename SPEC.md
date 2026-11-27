@@ -139,6 +139,32 @@ Round rules (`VoteRound`, all times from the caller):
    - `rejected`: not_transit ≥ threshold and not_transit > transit.
    - otherwise `undecided`. `unsure` votes are reported but never decide.
 
+## Sealed candidates
+
+When a signal passes review, a hash of the candidate is written on-chain with its finders; the details stay hidden until the reveal.
+
+```
+candidateHash = keccak256(abi.encode(uint64 tic, uint256 period, uint256 epoch, uint256 depth, address[] finders))
+```
+
+| Field | Meaning | Unit | Encoding |
+|---|---|---|---|
+| `tic` | TESS Input Catalog id of the star | | `uint64`, > 0 |
+| `period` | orbital period | days | fixed point, value × 10^9, `uint256` |
+| `epoch` | mid-transit time | BTJD = BJD_TDB − 2457000, days | fixed point, value × 10^9, `uint256` |
+| `depth` | transit depth | ppm | fixed point, value × 10^9, `uint256` |
+| `finders` | wallets credited with the find | | `address[]`, sorted ascending by address value, no duplicates, at least one |
+
+Fixed point: a value becomes `round(value × 10^9)`, half to even. A decimal string (`"3.286"`) is converted exactly; a double is converted on its exact binary value, as in canonical JSON. Negative values are refused. 10^9 is a nanoday for period and epoch (under 0.1 ms) and 10^-9 ppm for depth, far below what TESS can measure, so the rounding never merges two different candidates. Pass decimal strings when you can: the same string always gives the same integer in any language.
+
+Finders are sorted before hashing so the hash does not depend on the order someone typed them in.
+
+Example (cross-checked with Foundry `cast abi-encode` + `cast keccak`): tic 1000001, period `3.286`, epoch `1325.7412`, depth `412.4`, finders `0x1111…`, `0x2222…`, `0x3333…` → `0x61cf96b31b118dac0542ec71f65955c0c6f66dd88fc2bab02942a53d3f43931c`.
+
+Reveal check (`verifyCandidate`): recompute the hash from the revealed values and compare it with the seal.
+
+Hidden until revealed, and its limit: there is no salt. The hash hides the values because guessing them means guessing a star, a period and an epoch to a nanoday and a depth to 10^-9 ppm at once. Someone who already has the exact same numbers (for example a node that ran the same job) can confirm a guess, but such a node is a finder already. When the reveal happens is not decided yet (whitepaper: "reveal timing TBD").
+
 ## Event log
 
 The event log (`events`) records every assignment, commitment, reveal, no-show and close with its time, so a run can be audited or replayed.

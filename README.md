@@ -10,8 +10,9 @@ This library is that commit-reveal step and the rules around it, in TypeScript, 
 - **Third-node tiebreak.** On a mismatch a third node runs the job; its result decides by 2-of-3 majority and the node in the minority is flagged as the outlier.
 - **Deterministic assignment.** `keccak256(abi.encode(seed, jobId, wallet))` per wallet, lowest scores win, duplicate wallets counted once. Anyone can recompute who should have got a job.
 - **Sealed votes.** Reviewers commit `transit`, `not_transit` or `unsure` with a salt, reveal only after commits close, and the tally applies a threshold you pass in. Reveals that don't match are refused.
+- **Sealed candidates.** `keccak256(abi.encode(tic, period, epoch, depth, finders[]))` with 9-decimal fixed point, finders sorted, and a check that a revealed candidate matches its seal.
 - **Canonical result hash.** Sorted keys, every number rounded half-even to 6 places, sha256. Two honest runs whose floats differ only in the last bits hash the same.
-- **CLI.** `gaussia-match commit | verify | result-hash | assign | vote`, offline, `--json` everywhere.
+- **CLI.** `gaussia-match commit | verify | result-hash | assign | vote | candidate`, offline, `--json` everywhere.
 
 ## Quickstart
 
@@ -84,7 +85,24 @@ rank  wallet                                      score
 
 If those two disagree, the tiebreak node is the next one in the ranking: run it again with `--count 1 --exclude <A> --exclude <B>` and you get `0x5555…5555`.
 
-**5. A sealed review vote.**
+**5. A sealed candidate.** Values as decimal strings, finders in any order:
+
+```console
+$ gaussia-match candidate --tic 1000001 --period 3.286 --epoch 1325.7412 --depth 412.4 \
+    --finder 0x2222222222222222222222222222222222222222 \
+    --finder 0x1111111111111111111111111111111111111111 \
+    --finder 0x3333333333333333333333333333333333333333
+tic      1000001
+period   3286000000  (3.286 d)
+epoch    1325741200000  (1325.7412 BTJD)
+depth    412400000000  (412.4 ppm)
+finders  0x1111111111111111111111111111111111111111, 0x2222222222222222222222222222222222222222, 0x3333333333333333333333333333333333333333
+hash     0x61cf96b31b118dac0542ec71f65955c0c6f66dd88fc2bab02942a53d3f43931c
+```
+
+Add `--seal <hash>` to check revealed values against a seal: `PASS` exits 0, `FAIL` exits 1.
+
+**6. A sealed review vote.**
 
 ```console
 $ gaussia-match vote --signal-label signal/example-0001 --choice transit \
@@ -151,7 +169,7 @@ ESM and CJS, with types. The library has no Node built-ins (salts use Web Crypto
 
 ## Spec
 
-[SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json), the [result commitment](SPEC.md#result-commitment), the [job state machine](SPEC.md#job-state-machine) the [third-node tiebreak](SPEC.md#third-node-tiebreak) [node assignment](SPEC.md#node-assignment) and [sealed votes](SPEC.md#sealed-votes).
+[SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json), the [result commitment](SPEC.md#result-commitment), the [job state machine](SPEC.md#job-state-machine) the [third-node tiebreak](SPEC.md#third-node-tiebreak) [node assignment](SPEC.md#node-assignment), [sealed votes](SPEC.md#sealed-votes) and [sealed candidates](SPEC.md#sealed-candidates).
 
 ## Exit codes
 
@@ -169,6 +187,7 @@ ESM and CJS, with types. The library has no Node built-ins (salts use Web Crypto
 - The on-chain verifier contract is planned, not deployed. The encoding is plain `abi.encode` so it can verify these commitments without changes.
 - Rounding to 6 decimal places absorbs most float noise, not all: two values on either side of a rounding boundary still hash differently.
 - The vote threshold is not decided yet, so `tally` requires you to pass one. The library does nothing about Sybil voters beyond an optional allow-list.
+- Candidate seals have no salt (see [SPEC.md](SPEC.md#sealed-candidates)). Nothing here writes a seal on-chain; the sealing contract is planned.
 - Specs are draft v0 and may change before v1.
 
 ## License
