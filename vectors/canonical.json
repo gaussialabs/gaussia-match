@@ -1,0 +1,118 @@
+{
+  "spec": "SPEC.md#canonical-json",
+  "decimals": 6,
+  "vectors": [
+    {
+      "name": "sorted keys, no whitespace",
+      "input": {
+        "b": 1,
+        "a": {
+          "d": [
+            3,
+            2,
+            1
+          ],
+          "c": "x"
+        }
+      },
+      "canonical": "{\"a\":{\"c\":\"x\",\"d\":[3,2,1]},\"b\":1}",
+      "resultHash": "6a612892896f060864370ed1dd091ec7f46fb643cbb634b5a40d1822a2cb8368"
+    },
+    {
+      "name": "float noise rounds away",
+      "input": {
+        "period": 3.28600009999,
+        "depth": 412.4000000002
+      },
+      "canonical": "{\"depth\":412.4,\"period\":3.286}",
+      "resultHash": "ccc7b55961353e66a055fc4aa4fde466329c8a2f9d28d9b83c3ef6e6e8e62f0f"
+    },
+    {
+      "name": "0.1 + 0.2",
+      "input": 0.30000000000000004,
+      "canonical": "0.3",
+      "resultHash": "221764976efe04132774d96b0253cc31434c5261737469324f222621baf34b20"
+    },
+    {
+      "name": "exact tie 1/128 goes to even",
+      "input": 0.0078125,
+      "canonical": "0.007812",
+      "resultHash": "e477c4ab72ec2053b31ed6550a53377be856fd557f37f8332722d16fe444df18"
+    },
+    {
+      "name": "exact tie 3/128 goes to even (up)",
+      "input": 0.0234375,
+      "canonical": "0.023438",
+      "resultHash": "5382f8ce0cb29217e007530bbf4a251fe9ed149ad8e2e0f39e7c62f5de2d3242"
+    },
+    {
+      "name": "negative zero",
+      "input": 0,
+      "canonical": "0",
+      "resultHash": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+    },
+    {
+      "name": "tiny values",
+      "input": [
+        4e-7,
+        5e-7,
+        6e-7,
+        -4e-7
+      ],
+      "canonical": "[0,0,0.000001,0]",
+      "resultHash": "1e90db2e2c2f0a27fc3e1a70263a4dc2892c26242bbd7423b54e9c1d67b22742"
+    },
+    {
+      "name": "large values without exponent",
+      "input": [
+        1e+21,
+        123456789012.5
+      ],
+      "canonical": "[1000000000000000000000,123456789012.5]",
+      "resultHash": "416eaab7e8991d77637be0124bc79b424f5da111650858549c12d6fc9dcfcfb7"
+    },
+    {
+      "name": "integers and trailing zeros",
+      "input": [
+        3,
+        2.5,
+        -1.25,
+        1000000
+      ],
+      "canonical": "[3,2.5,-1.25,1000000]",
+      "resultHash": "5e9adf078b51382c8b506ef64b3959260fdfa1e2e82738250c8c9d7931d6685c"
+    },
+    {
+      "name": "strings and escapes",
+      "input": {
+        "s": "quote \" backslash \\ newline \n tab \t ctl \u0001 é 🪐"
+      },
+      "canonical": "{\"s\":\"quote \\\" backslash \\\\ newline \\n tab \\t ctl \\u0001 é 🪐\"}",
+      "resultHash": "828e84e10d58d5ff66c1c3bdf1091808a669002e3f5f9e94621db830afe6be5f"
+    },
+    {
+      "name": "literals and empty containers",
+      "input": {
+        "t": true,
+        "f": false,
+        "n": null,
+        "a": [],
+        "o": {}
+      },
+      "canonical": "{\"a\":[],\"f\":false,\"n\":null,\"o\":{},\"t\":true}",
+      "resultHash": "d54540f64e29451bbaaa55d8bc3247297964620eabc523c71e2c1cc504565e2f"
+    },
+    {
+      "name": "unicode key order (UTF-16)",
+      "input": {
+        "b": 1,
+        "B": 2,
+        "a": 3,
+        "é": 4,
+        "Z": 5
+      },
+      "canonical": "{\"B\":2,\"Z\":5,\"a\":3,\"b\":1,\"é\":4}",
+      "resultHash": "5cf78904f036b77207ef1e407d70d79240f2ed8150d4e50161839f08b7a301b5"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "spec": "SPEC.md#sealed-votes",
+  "abi": "bytes32 domain, bytes32 signalId, uint8 choice, address voter, bytes32 salt",
+  "domain": "0x7ce1ad35c2b6c5308cc5eed912a7aa615ac2365be7366c0b2e0fa86e424e4d5e",
+  "choiceCodes": {
+    "transit": 1,
+    "not_transit": 2,
+    "unsure": 3
+  },
+  "vectors": [
+    {
+      "name": "transit",
+      "input": {
+        "signalId": "0x6fe8895df6cc041b9f8768ec0b0c211d914461acecd70670ddea3feb541d21f8",
+        "choice": "transit",
+        "voter": "0x1111111111111111111111111111111111111111",
+        "salt": "0x7777777777777777777777777777777777777777777777777777777777777777"
+      },
+      "commit": "0xdc1e3625a73ae8971f2fbd391c44202d22be2e9aa7ad0d8056db9fefab0d7eb8"
+    },
+    {
+      "name": "not_transit",
+      "input": {
+        "signalId": "0x6fe8895df6cc041b9f8768ec0b0c211d914461acecd70670ddea3feb541d21f8",
+        "choice": "not_transit",
+        "voter": "0x2222222222222222222222222222222222222222",
+        "salt": "0x7777777777777777777777777777777777777777777777777777777777777777"
+      },
+      "commit": "0x38f747570da5ce01106beead3a2e85964edb19104758d621ce4be8a85f200054"
+    },
+    {
+      "name": "unsure",
+      "input": {
+        "signalId": "0x6fe8895df6cc041b9f8768ec0b0c211d914461acecd70670ddea3feb541d21f8",
+        "choice": "unsure",
+        "voter": "0x3333333333333333333333333333333333333333",
+        "salt": "0x7777777777777777777777777777777777777777777777777777777777777777"
+      },
+      "commit": "0xd9550fccff11b42c79246feda774d7ed579609757fd75f999a3afdb693b23ff5"
+    }
+  ]
+}

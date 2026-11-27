@@ -1,0 +1,50 @@
+{
+  "spec": "SPEC.md#result-commitment",
+  "abi": "bytes32 jobId, bytes32 resultHash, address wallet, bytes32 salt",
+  "vectors": [
+    {
+      "name": "label job, simple values",
+      "input": {
+        "jobId": "0x83d2b12cb997d86cd3ba159932c7b0521f0103468b52ae1f87e5f6dc795faa66",
+        "resultHash": "abababababababababababababababababababababababababababababababab",
+        "wallet": "0x1111111111111111111111111111111111111111",
+        "salt": "0x5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+      },
+      "encoded": "0x83d2b12cb997d86cd3ba159932c7b0521f0103468b52ae1f87e5f6dc795faa66abababababababababababababababababababababababababababababababab00000000000000000000000011111111111111111111111111111111111111115a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "commit": "0x2d99184ac58666f64a794963cb291d3421abf25e9e6e95655120db56393f4cd0"
+    },
+    {
+      "name": "all-zero job and salt",
+      "input": {
+        "jobId": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "resultHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "wallet": "0x2222222222222222222222222222222222222222",
+        "salt": "0x0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "encoded": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000022222222222222222222222222222222222222220000000000000000000000000000000000000000000000000000000000000000",
+      "commit": "0x9daa69e47825a16c42e5b30335243a181270b08e2fdb972ed52e8b9c4c12dccb"
+    },
+    {
+      "name": "all-ones",
+      "input": {
+        "jobId": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "resultHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "wallet": "0xFFfFfFffFFfffFFfFFfFFFFFffFFFffffFfFFFfF",
+        "salt": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "encoded": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000000000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "commit": "0xfa0a641df46e5df3b77c0a4ae11c78daaee25651e95cd9f51058610464a8ab4a"
+    },
+    {
+      "name": "checksummed wallet",
+      "input": {
+        "jobId": "0x5e8c9d310b35120ccce61394c57a264457fc05d7d08ca6381e74ef3e317d4a79",
+        "resultHash": "eece8c5cd0cdd73e4c3293baf22b5d2c8220db8fb7531218be29ebde7662431f",
+        "wallet": "0x52908400098527886E0F7030069857D2E4169EE7",
+        "salt": "0xa05e334153147e75f3f416139b5109d1179cb56fef6a4ecb4c4cbc92a7c37b70"
+      },
+      "encoded": "0x5e8c9d310b35120ccce61394c57a264457fc05d7d08ca6381e74ef3e317d4a79eece8c5cd0cdd73e4c3293baf22b5d2c8220db8fb7531218be29ebde7662431f00000000000000000000000052908400098527886e0f7030069857d2e4169ee7a05e334153147e75f3f416139b5109d1179cb56fef6a4ecb4c4cbc92a7c37b70",
+      "commit": "0x088120370794027351bae0e483cd676111c260cef7195b3884971ce95ed09a58"
+    }
+  ]
+}
