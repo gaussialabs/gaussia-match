@@ -1,6 +1,6 @@
 {
   "name": "gaussia-match",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Blind matching for Gaussia: commit-reveal result commitments with EVM-compatible encoding, canonical JSON result hashes, deterministic node assignment, the two-node job state machine, the third-node tiebreak, sealed review votes, sealed candidate hashes and an advisory tolerance compare. Library and CLI.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/gaussialabs/gaussia-match#readme",
@@ -35,6 +35,7 @@
   "files": [
     "dist",
     "vectors",
+    "contracts/src",
     "SPEC.md"
   ],
   "sideEffects": false,
@@ -48,7 +49,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome check src tests scripts",
     "vectors": "node scripts/gen-vectors.mjs",
-    "prepare": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup"
+    "prepare": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
+    "test:sol": "node scripts/gen-sol-vectors.mjs && cd contracts && forge test"
   },
   "keywords": [
     "gaussia",
@@ -60,7 +62,8 @@
     "sealed-vote",
     "abi-encode",
     "volunteer-computing",
-    "desci"
+    "desci",
+    "solidity"
   ],
   "dependencies": {
     "viem": "2.58.8"

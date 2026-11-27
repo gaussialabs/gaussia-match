@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.0 · 2026-11-27
+
+- Solidity reference library `contracts/src/GaussiaMatch.sol`: `commitHash`, `verifyReveal`, `nodeScore`, `voteCommitHash` (reverts on a choice outside 1..3) and `candidateHash` (reverts unless finders are sorted, unique and non-empty). Not deployed; shipped in the package for a future contract to import.
+- `scripts/gen-sol-vectors.mjs` generates `contracts/test/Vectors.t.sol`, one Foundry test per JSON vector (15), plus hand-written fuzz tests. `pnpm test:sol` runs them; a new CI job checks the generated file is current and runs `forge test`.
+- SPEC.md: "Solidity reference".
+
 ## v0.8.0 · 2026-11-27
 
 - JSON test vectors in `vectors/` for canonical JSON, result commitments (with ABI encoding), node assignment (full rankings), sealed votes and sealed candidates. Shipped in the package. `scripts/gen-vectors.mjs` regenerates them; CI fails if the committed files drift.
