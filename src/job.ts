@@ -14,6 +14,7 @@ export type MatchErrorCode =
   | "bad_reveal"
   | "reveal_closed"
   | "no_open_slot"
+  | "no_tiebreak"
   | "duplicate_wallet"
   | "job_closed"
   | "clock_backwards";
@@ -33,7 +34,7 @@ export type SlotStatus = "assigned" | "committed" | "revealed" | "no_show";
 
 export interface Slot {
   wallet: Address;
-  /** 1 = the matching pair. */
+  /** 1 = the matching pair, 2 = the tiebreak node. */
   round: number;
   status: SlotStatus;
   commit?: Hex;
@@ -53,8 +54,10 @@ export type JobStatus =
   | "needs_replacement"
   /** Terminal: both reveals carry the same result hash. */
   | "verified"
-  /** Terminal: the two result hashes differ. */
-  | "mismatch"
+  /** The pair revealed different hashes. A third node must be assigned (`assignTiebreak`). */
+  | "needs_tiebreak"
+  /** Terminal: after the tiebreak all three hashes differ. Nobody is paid and nobody is flagged. */
+  | "no_majority"
   /** Terminal: a node missed the reveal deadline after reveals had started. */
   | "expired";
 
@@ -64,14 +67,17 @@ export type JobEvent =
   | { type: "reveals_open"; at: number; deadline: number }
   | { type: "revealed"; at: number; wallet: Address; resultHash: Hex }
   | { type: "no_show"; at: number; wallet: Address; phase: "commit" | "reveal" }
+  | { type: "mismatch"; at: number; hashes: Hex[] }
   | { type: "closed"; at: number; status: JobStatus };
 
 export interface JobOutcome {
-  status: "verified" | "mismatch" | "expired";
+  status: "verified" | "no_majority" | "expired";
   /** The agreed result hash (verified only). */
   resultHash?: Hex;
   /** Wallets whose revealed result is the agreed one (verified only). These are the nodes the pool pays. */
   agreed: Address[];
+  /** Wallets whose revealed result lost the 2-of-3 majority after a tiebreak. */
+  outliers: Address[];
   /** Wallets that missed a deadline in this job. */
   noShows: Address[];
 }
@@ -99,7 +105,7 @@ export interface JobSnapshot {
   outcome?: JobOutcome;
 }
 
-const TERMINAL: ReadonlySet<JobStatus> = new Set(["verified", "mismatch", "expired"]);
+const TERMINAL: ReadonlySet<JobStatus> = new Set(["verified", "no_majority", "expired"]);
 
 const num = (x: number, name: string): number => {
   if (typeof x !== "number" || !Number.isFinite(x)) throw new InputError(`${name} must be a finite number`);
@@ -162,7 +168,14 @@ export class MatchJob {
 
   /** Terminal outcome, or undefined while the job is open. */
   outcome(): JobOutcome | undefined {
-    return this.result && { ...this.result, agreed: [...this.result.agreed], noShows: [...this.result.noShows] };
+    return (
+      this.result && {
+        ...this.result,
+        agreed: [...this.result.agreed],
+        outliers: [...this.result.outliers],
+        noShows: [...this.result.noShows],
+      }
+    );
   }
 
   /** Every wallet that has held a slot on this job (a replacement or tiebreak node must not be one of them). */
@@ -257,6 +270,30 @@ export class MatchJob {
     }
   }
 
+  /**
+   * After a mismatch, assign the third node. It commits and reveals in its
+   * own round with a fresh commit window. Its result decides by 2-of-3
+   * majority; the node in the minority is flagged as the outlier.
+   *
+   * The pair's revealed hashes must not reach the third node before it
+   * commits, or it could copy one. See SPEC.md "Third-node tiebreak".
+   */
+  assignTiebreak(wallet: string, now: number): void {
+    this.tick(now);
+    const w = toAddress(wallet);
+    this.open();
+    if (this.st !== "needs_tiebreak") throw new MatchError("no_tiebreak", "the job is not waiting for a tiebreak");
+    if (this.slotList.some((s) => s.wallet.toLowerCase() === w.toLowerCase())) {
+      throw new MatchError("duplicate_wallet", `${w} already held a slot on this job`);
+    }
+    this.roundNo = 2;
+    this.slotList.push({ wallet: w, round: 2, status: "assigned" });
+    this.log.push({ type: "assigned", at: now, wallet: w, round: 2 });
+    this.st = "committing";
+    this.commitDeadline = now + this.commitWindow;
+    this.revealDeadline = undefined;
+  }
+
   // ---- internals ----
 
   private tick(now: number): void {
@@ -317,20 +354,41 @@ export class MatchJob {
   private maybeResolve(now: number): void {
     const act = this.active();
     if (!act.every((s) => s.status === "revealed")) return;
-    const [a, b] = act as [Slot, Slot];
-    if (a.resultHash === b.resultHash) {
-      this.close("verified", now, a.resultHash, [a.wallet, b.wallet]);
+    if (this.roundNo === 1) {
+      const [a, b] = act as [Slot, Slot];
+      if (a.resultHash === b.resultHash) {
+        this.close("verified", now, a.resultHash, [a.wallet, b.wallet]);
+      } else {
+        this.st = "needs_tiebreak";
+        this.log.push({ type: "mismatch", at: now, hashes: [a.resultHash as Hex, b.resultHash as Hex] });
+      }
+      return;
+    }
+    // Tiebreak: the third node's hash against the pair's.
+    const pair = this.slotList.filter((s) => s.round === 1 && s.status === "revealed");
+    const third = act[0] as Slot;
+    const agree = pair.filter((s) => s.resultHash === third.resultHash);
+    if (agree.length === 1) {
+      const outliers = pair.filter((s) => s.resultHash !== third.resultHash).map((s) => s.wallet);
+      this.close("verified", now, third.resultHash, [(agree[0] as Slot).wallet, third.wallet], outliers);
     } else {
-      this.close("mismatch", now);
+      this.close("no_majority", now);
     }
   }
 
-  private close(status: JobOutcome["status"], at: number, resultHash?: Hex, agreed: Address[] = []): void {
+  private close(
+    status: JobOutcome["status"],
+    at: number,
+    resultHash?: Hex,
+    agreed: Address[] = [],
+    outliers: Address[] = [],
+  ): void {
     this.st = status;
     this.result = {
       status,
       resultHash,
       agreed,
+      outliers,
       noShows: this.slotList.filter((s) => s.status === "no_show").map((s) => s.wallet),
     };
     this.log.push({ type: "closed", at, status });

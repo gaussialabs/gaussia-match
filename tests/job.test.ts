@@ -39,7 +39,7 @@ describe("job state machine", () => {
     job.reveal(A, a.reveal, 1030);
     job.reveal(B, b.reveal, 1040);
     expect(job.status).toBe("verified");
-    expect(job.outcome()).toEqual({ status: "verified", resultHash: `0x${GOOD}`, agreed: [A, B], noShows: [] });
+    expect(job.outcome()).toEqual({ status: "verified", resultHash: `0x${GOOD}`, agreed: [A, B], outliers: [], noShows: [] });
     expect(job.events.map((e) => e.type)).toEqual([
       "assigned",
       "assigned",
@@ -52,7 +52,7 @@ describe("job state machine", () => {
     ]);
   });
 
-  it("mismatch: different hashes close the job as a mismatch, nobody agreed", () => {
+  function mismatched() {
     const job = newJob();
     const a = node(A, GOOD);
     const b = node(B, BAD);
@@ -60,8 +60,72 @@ describe("job state machine", () => {
     job.commit(B, b.commit, 1002);
     job.reveal(A, a.reveal, 1003);
     job.reveal(B, b.reveal, 1004);
-    expect(job.status).toBe("mismatch");
-    expect(job.outcome()?.agreed).toEqual([]);
+    return job;
+  }
+
+  it("mismatch: different hashes wait for a tiebreak node", () => {
+    const job = mismatched();
+    expect(job.status).toBe("needs_tiebreak");
+    expect(job.outcome()).toBeUndefined();
+    expect(job.events.at(-1)).toEqual({ type: "mismatch", at: 1004, hashes: [`0x${GOOD}`, `0x${BAD}`] });
+  });
+
+  it("tiebreak: the third node sides with A, B is flagged as the outlier", () => {
+    const job = mismatched();
+    refused(() => job.assignTiebreak(B, 1005), "duplicate_wallet");
+    job.assignTiebreak(C, 1005);
+    expect(job.status).toBe("committing");
+    refused(() => job.commit(A, node(A, GOOD).commit, 1006), "not_assigned");
+    const c = node(C, GOOD);
+    job.commit(C, c.commit, 1010);
+    expect(job.status).toBe("revealing");
+    job.reveal(C, c.reveal, 1020);
+    expect(job.outcome()).toEqual({
+      status: "verified",
+      resultHash: `0x${GOOD}`,
+      agreed: [A, C],
+      outliers: [B],
+      noShows: [],
+    });
+  });
+
+  it("tiebreak: the third node sides with B, A is flagged", () => {
+    const job = mismatched();
+    job.assignTiebreak(C, 1005);
+    const c = node(C, BAD);
+    job.commit(C, c.commit, 1010);
+    job.reveal(C, c.reveal, 1020);
+    expect(job.outcome()).toMatchObject({ status: "verified", resultHash: `0x${BAD}`, agreed: [B, C], outliers: [A] });
+  });
+
+  it("tiebreak: three different hashes, no majority, nobody paid or flagged", () => {
+    const job = mismatched();
+    job.assignTiebreak(C, 1005);
+    const c = node(C, "cc".repeat(32));
+    job.commit(C, c.commit, 1010);
+    job.reveal(C, c.reveal, 1020);
+    expect(job.outcome()).toEqual({ status: "no_majority", resultHash: undefined, agreed: [], outliers: [], noShows: [] });
+  });
+
+  it("tiebreak node no-show at commit gets replaced; at reveal it expires the job", () => {
+    const job = mismatched();
+    job.assignTiebreak(C, 1005);
+    expect(job.advance(1105)).toBe("needs_replacement");
+    job.replace(D, 1106);
+    const d = node(D, GOOD);
+    job.commit(D, d.commit, 1110);
+    job.reveal(D, d.reveal, 1111);
+    expect(job.outcome()).toMatchObject({ status: "verified", agreed: [A, D], outliers: [B], noShows: [C] });
+
+    const job2 = mismatched();
+    job2.assignTiebreak(C, 1005);
+    job2.commit(C, node(C, GOOD).commit, 1010);
+    expect(job2.advance(1060)).toBe("expired");
+    expect(job2.outcome()?.noShows).toEqual([C]);
+  });
+
+  it("assignTiebreak is refused unless the pair mismatched", () => {
+    refused(() => newJob().assignTiebreak(C, 1001), "no_tiebreak");
   });
 
   it("early reveal is rejected while the other node has not committed", () => {
@@ -121,7 +185,7 @@ describe("job state machine", () => {
     job.commit(C, c.commit, 1150);
     job.reveal(A, a.reveal, 1160);
     job.reveal(C, c.reveal, 1170);
-    expect(job.outcome()).toEqual({ status: "verified", resultHash: `0x${GOOD}`, agreed: [A, C], noShows: [B] });
+    expect(job.outcome()).toEqual({ status: "verified", resultHash: `0x${GOOD}`, agreed: [A, C], outliers: [], noShows: [B] });
   });
 
   it("no-show by both nodes: two replacements", () => {
@@ -143,7 +207,7 @@ describe("job state machine", () => {
     job.commit(B, b.commit, 1002);
     job.reveal(A, a.reveal, 1010);
     expect(job.advance(1052)).toBe("expired");
-    expect(job.outcome()).toEqual({ status: "expired", resultHash: undefined, agreed: [], noShows: [B] });
+    expect(job.outcome()).toEqual({ status: "expired", resultHash: undefined, agreed: [], outliers: [], noShows: [B] });
     refused(() => job.reveal(B, b.reveal, 1053), "job_closed");
   });
 
