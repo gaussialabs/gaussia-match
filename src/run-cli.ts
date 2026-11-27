@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { version } from "../package.json";
+import { assignNodes } from "./assign";
 import { canonicalJson, resultHash } from "./canonical";
 import { makeCommit, verifyReveal } from "./commit";
 import { InputError, idFromLabel, toBytes32, toResultHash32 } from "./hex";
@@ -18,10 +19,13 @@ Usage
   gaussia-match verify --commit <bytes32> --job <bytes32> --result-hash <hex> --wallet <addr> --salt <bytes32>
                                             does a reveal open a commitment?
   gaussia-match result-hash <result.json>   canonical JSON and its sha256 (the result_hash)
+  gaussia-match assign --seed <bytes32> --job <bytes32> --nodes <nodes.json> [--count 2] [--exclude <addr>]...
+                                            deterministic node selection for one job
 
 Inputs
   --job-label <text>      instead of --job: job id = keccak256(utf8(text))
   --result <file.json>    instead of --result-hash: hash this result file first
+  --nodes <file.json>     JSON array of wallets, or of objects with a "wallet" field
 
 Options
   --json                  machine-readable output on stdout
@@ -202,10 +206,42 @@ async function cmdResultHash(a: Args): Promise<Out> {
   };
 }
 
+async function cmdAssign(a: Args): Promise<Out> {
+  const f = new Flags(a.flags, ["seed", "job", "job-label", "nodes", "count", "exclude"]);
+  const file = f.need("nodes");
+  const raw = await readJsonFile(file);
+  if (!Array.isArray(raw)) throw new InputError(`${file} must be a JSON array`);
+  const nodes = raw.map((x, i) => {
+    if (typeof x === "string") return x;
+    if (x && typeof x === "object" && typeof (x as { wallet?: unknown }).wallet === "string") {
+      return (x as { wallet: string }).wallet;
+    }
+    throw new InputError(`${file}[${i}] is neither a wallet string nor an object with a "wallet" field`);
+  });
+  const countRaw = f.one("count");
+  const count = countRaw === undefined ? 2 : Number(countRaw);
+  if (!Number.isInteger(count) || count < 1) throw new UsageError("--count must be a positive integer");
+  const r = assignNodes({ seed: f.need("seed"), jobId: jobId(f), nodes, count, exclude: f.all("exclude") });
+  const lines = [
+    rows([
+      ["seed", r.seed],
+      ["job", r.jobId],
+      ["eligible", String(r.ranking.length)],
+      ["duplicates", r.duplicates.length ? r.duplicates.join(", ") : "none"],
+      ["excluded", r.excluded.length ? r.excluded.join(", ") : "none"],
+    ]),
+    "",
+    "rank  wallet                                      score",
+    ...r.ranking.map((n, i) => `${String(i + 1).padStart(4)}  ${n.wallet}  ${n.score}${i < count ? "  selected" : ""}`),
+  ];
+  return { code: EXIT.ok, text: lines.join("\n"), json: r };
+}
+
 const COMMANDS: Record<string, (a: Args) => Promise<Out>> = {
   commit: cmdCommit,
   verify: cmdVerify,
   "result-hash": cmdResultHash,
+  assign: cmdAssign,
 };
 
 /** Run the CLI. Returns the exit code; never calls process.exit. */
