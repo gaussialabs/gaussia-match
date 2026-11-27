@@ -58,3 +58,32 @@ bytes32 commit = keccak256(abi.encode(jobId, resultHash, wallet, salt));
 ```
 
 A reveal `(jobId, resultHash, wallet, salt)` opens `commit` when the hash of the reveal equals `commit` (`verifyReveal`).
+
+## Job state machine
+
+One job, two assigned wallets (`MatchJob`). All times come from the caller (`now`), so a coordinator, a test or a future contract can drive the same machine from its own clock. Deadlines are applied at the start of every call. A refused call throws `MatchError` with a stable `code` and changes nothing.
+
+```
+            commit A, commit B                 reveal A, reveal B
+committing ───────────────────▶ revealing ───────────────────────▶ verified (hashes equal)
+    │                              │                           └─▶ mismatch (hashes differ)
+    │ commit deadline,             │ reveal deadline,
+    │ someone missing              │ someone missing
+    ▼                              ▼
+needs_replacement               expired
+    │ replace(wallet)
+    └──▶ committing (fresh commit window)
+```
+
+Rules:
+
+1. Commits open at `start` and close at `start + commitWindow`. Each assigned wallet commits once (`already_committed`). A commitment equal to one already on the job is refused (`duplicate_commit`): it can only be a copy, and a copy can't be revealed by another wallet anyway.
+2. Reveals open only when every active slot has committed. A reveal before that is refused (`early_reveal`). This is the blind part: no answer is shown while someone can still choose theirs.
+3. The reveal deadline is `revealWindow` after the last commitment.
+4. A reveal must open the slot's commitment with this job's id and the slot's wallet (`bad_reveal` otherwise). A refused reveal can be retried with the right data until the deadline.
+5. Commit deadline passed with a slot still empty: that wallet is flagged `no_show` and the job is `needs_replacement`. Nothing has been revealed, so `replace(wallet)` can give the slot to a new wallet, which commits blind. A wallet that held any slot on the job can't take another (`duplicate_wallet`). Once every empty slot is filled, a fresh commit window starts.
+6. Reveal deadline passed with a slot unrevealed: that wallet is flagged `no_show` and the job is `expired` (terminal). Reveals have started, so an answer may already be public; the round can't continue blind. The coordinator re-queues the job as a new job.
+7. Both slots revealed: equal result hashes → `verified`, and `agreed` lists both wallets (the ones the pool pays). Different hashes → `mismatch`.
+8. Time never goes backwards (`clock_backwards`).
+
+The event log (`events`) records every assignment, commitment, reveal, no-show and close with its time, so a run can be audited or replayed.

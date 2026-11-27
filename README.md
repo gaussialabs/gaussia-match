@@ -2,10 +2,11 @@
 
 Blind matching for [Gaussia](https://gaussia.app), the volunteer search for exoplanet candidates in open NASA TESS data. Every Gaussia job runs on two nodes, and a result only counts when both agree. A node first commits a hash of its result, and reveals it only after the other node has committed too, so neither can copy the other.
 
-This library is that commit-reveal step, in TypeScript, with the same encoding a Solidity contract would use.
+This library is that commit-reveal step and the rules around it, in TypeScript, with the same encoding a Solidity contract would use.
 
 - **Result commitments.** `keccak256(abi.encode(jobId, resultHash, wallet, salt))`, bound to the node's wallet, with a 32-byte random salt.
 - **Reveal check.** `verifyReveal` tells you if a reveal opens a commitment.
+- **Job state machine.** Two assigned nodes, both commit before either can reveal, commit and reveal deadlines, no-show replacement before anything is revealed, then `verified` or `mismatch`.
 - **Canonical result hash.** Sorted keys, every number rounded half-even to 6 places, sha256. Two honest runs whose floats differ only in the last bits hash the same.
 - **CLI.** `gaussia-match commit | verify | result-hash`, offline, `--json` everywhere.
 
@@ -71,11 +72,27 @@ const c = makeCommit({ jobId, resultHash: hash, wallet }); // { commit, salt, ..
 verifyReveal(c.commit, { jobId, resultHash: hash, wallet, salt: c.salt }); // true
 ```
 
+Drive one job through commit and reveal (times are whatever clock you use, here seconds):
+
+```ts
+import { MatchJob } from "gaussia-match";
+
+const job = new MatchJob({ jobId, nodes: [walletA, walletB], start: 0, commitWindow: 600, revealWindow: 300 });
+job.commit(walletA, commitA, 10);
+job.reveal(walletA, { resultHash, salt }, 20); // throws MatchError "early_reveal": B has not committed
+job.commit(walletB, commitB, 30);            // reveals open, deadline 330
+job.reveal(walletA, revealA, 40);
+job.reveal(walletB, revealB, 50);
+job.outcome(); // { status: "verified", resultHash, agreed: [walletA, walletB], noShows: [] }
+```
+
+A node that misses the commit deadline is flagged and its slot can go to a replacement (`job.replace(wallet, now)`). A node that misses the reveal deadline expires the job. The full rules are in [SPEC.md](SPEC.md#job-state-machine).
+
 ESM and CJS, with types. The library has no Node built-ins (salts use Web Crypto), so it also runs in browsers and edge runtimes. The CLI needs Node 20+.
 
 ## Spec
 
-[SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json) and the [result commitment](SPEC.md#result-commitment).
+[SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json), the [result commitment](SPEC.md#result-commitment) and the [job state machine](SPEC.md#job-state-machine).
 
 ## Exit codes
 
@@ -88,6 +105,7 @@ ESM and CJS, with types. The library has no Node built-ins (salts use Web Crypto
 ## Honest limits
 
 - This is a library and a CLI. It does not run a network, a job queue or a contract. At launch the Gaussia team runs the job coordinator, which uses this code; that role is shown openly in the app.
+- A `mismatch` is terminal in this version. The third-node tiebreak from the whitepaper is planned for the next release.
 - The on-chain verifier contract is planned, not deployed. The encoding is plain `abi.encode` so it can verify these commitments without changes.
 - Rounding to 6 decimal places absorbs most float noise, not all: two values on either side of a rounding boundary still hash differently.
 - Specs are draft v0 and may change before v1.
