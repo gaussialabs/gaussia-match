@@ -38,6 +38,8 @@ def canonical_number(x: float) -> str:
     return "0" if s in ("-0", "") else s
 ```
 
+`scripts/check-canonical.py` is a standalone Python implementation of these rules; CI runs it against `vectors/canonical.json`.
+
 Python sorts keys by code point, not by UTF-16 code unit. The two orders differ only when keys mix characters above U+FFFF with characters in U+E000..U+FFFF. Keep result keys ASCII and they agree.
 
 ## Result commitment
@@ -181,6 +183,12 @@ The match rule is equal `result_hash`, and only that. The tolerance compare exis
 All three tolerances are required. Gaussia has not fixed values for them, so the library has no defaults.
 
 `extractSignals` accepts three shapes, because the node result format is not published yet: an array of signals, `{ signals: [...] }`, or `{ stars: [{ tic, signals: [...] }] }`.
+
+## Test vectors
+
+`vectors/` holds JSON test vectors for every hash in this spec: `canonical.json`, `commit.json` (with the ABI encoding), `assign.json` (full rankings), `vote.json` and `candidate.json` (fixed-point values and encoding). They ship in the npm package. An implementation in another language should reproduce every `expected` field from the `input`.
+
+`scripts/gen-vectors.mjs` regenerates them from fixed inputs; CI regenerates and fails if they differ from the committed files.
 
 ## Event log
 

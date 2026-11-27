@@ -189,6 +189,17 @@ ESM and CJS, with types. The library has no Node built-ins (salts use Web Crypto
 
 [SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json), the [result commitment](SPEC.md#result-commitment), the [job state machine](SPEC.md#job-state-machine) the [third-node tiebreak](SPEC.md#third-node-tiebreak) [node assignment](SPEC.md#node-assignment), [sealed votes](SPEC.md#sealed-votes), [sealed candidates](SPEC.md#sealed-candidates) and the [advisory tolerance compare](SPEC.md#tolerance-compare-advisory).
 
+## Test vectors
+
+[`vectors/`](vectors) has JSON vectors for canonical JSON, result commitments, assignment, votes and candidates. Use them to check a port in another language. `scripts/check-canonical.py` already recomputes the canonical JSON vectors in plain Python:
+
+```console
+$ python3 scripts/check-canonical.py
+ok   sorted keys, no whitespace
+...
+12/12 canonical vectors match in Python
+```
+
 ## Exit codes
 
 | Code | Meaning |
