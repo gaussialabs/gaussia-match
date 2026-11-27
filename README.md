@@ -8,8 +8,9 @@ This library is that commit-reveal step and the rules around it, in TypeScript, 
 - **Reveal check.** `verifyReveal` tells you if a reveal opens a commitment.
 - **Job state machine.** Two assigned nodes, both commit before either can reveal, commit and reveal deadlines, no-show replacement before anything is revealed, then `verified`, or a third-node tiebreak.
 - **Third-node tiebreak.** On a mismatch a third node runs the job; its result decides by 2-of-3 majority and the node in the minority is flagged as the outlier.
+- **Deterministic assignment.** `keccak256(abi.encode(seed, jobId, wallet))` per wallet, lowest scores win, duplicate wallets counted once. Anyone can recompute who should have got a job.
 - **Canonical result hash.** Sorted keys, every number rounded half-even to 6 places, sha256. Two honest runs whose floats differ only in the last bits hash the same.
-- **CLI.** `gaussia-match commit | verify | result-hash`, offline, `--json` everywhere.
+- **CLI.** `gaussia-match commit | verify | result-hash | assign`, offline, `--json` everywhere.
 
 ## Quickstart
 
@@ -61,6 +62,27 @@ PASS  the reveal opens commitment 0xca07b46a1a89115fafb04d75bc3f739ea8c8dc5d3b14
 
 Change any field (another wallet, another salt, another result) and it prints `FAIL` and exits 1.
 
+**4. Who runs a job?** `examples/nodes.json` lists five wallets, one of them twice. The seed here is `keccak256("example-seed")`; in practice it would be, for example, a block hash.
+
+```console
+$ gaussia-match assign --seed 0x7de730df0b99b33b849cc5c2bc507c14ec5bca0657e6062791b8960607e0699c \
+    --job-label planet-hunt/example-0001 --nodes examples/nodes.json
+seed        0x7de730df0b99b33b849cc5c2bc507c14ec5bca0657e6062791b8960607e0699c
+job         0x9841a938a4dfaaed48a2fd1ce2df9fc2129b86032e976c3f39107ab380f55a74
+eligible    5
+duplicates  0x1111111111111111111111111111111111111111
+excluded    none
+
+rank  wallet                                      score
+   1  0x2222222222222222222222222222222222222222  0x268956665df700666a782e0c86fdb1a8d4f80cc90c2b8aa806b56efdf273f9f0  selected
+   2  0x1111111111111111111111111111111111111111  0xa31ba39e2ec8be0f37373080fd644373756ffa967b3e325fbbf6369f7aef4048  selected
+   3  0x5555555555555555555555555555555555555555  0xb06e07bd6d9559c2e667a8f67b5f7548a6dc1641d88db0a5a2c5df7e005df3d3
+   4  0x4444444444444444444444444444444444444444  0xcf97d8e78c2f86d7475f92728731388b388db672373e150264c0d17d5a50aec3
+   5  0x3333333333333333333333333333333333333333  0xd3d6a9ea2c1ae994a1dd55ab969703b5b03709a1bfce4f0f339c434bdc402393
+```
+
+If those two disagree, the tiebreak node is the next one in the ranking: run it again with `--count 1 --exclude <A> --exclude <B>` and you get `0x5555…5555`.
+
 ## Library
 
 ```ts
@@ -103,7 +125,7 @@ ESM and CJS, with types. The library has no Node built-ins (salts use Web Crypto
 
 ## Spec
 
-[SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json), the [result commitment](SPEC.md#result-commitment), the [job state machine](SPEC.md#job-state-machine) and the [third-node tiebreak](SPEC.md#third-node-tiebreak).
+[SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json), the [result commitment](SPEC.md#result-commitment), the [job state machine](SPEC.md#job-state-machine) the [third-node tiebreak](SPEC.md#third-node-tiebreak) and [node assignment](SPEC.md#node-assignment).
 
 ## Exit codes
 
@@ -116,6 +138,7 @@ ESM and CJS, with types. The library has no Node built-ins (salts use Web Crypto
 ## Honest limits
 
 - This is a library and a CLI. It does not run a network, a job queue or a contract. At launch the Gaussia team runs the job coordinator, which uses this code; that role is shown openly in the app.
+- Assignment is only as fair as its seed. At launch the coordinator picks the seed (for example a later block hash) and runs the selection; anyone can recheck it from the published seed and node list. A block producer has some influence over a block hash.
 - In a tiebreak the pair has already revealed. Whoever runs the job (the coordinator at launch) must keep those two hashes from the third node until it commits, or it could copy one. The library records them; withholding them is the operator's job.
 - The on-chain verifier contract is planned, not deployed. The encoding is plain `abi.encode` so it can verify these commitments without changes.
 - Rounding to 6 decimal places absorbs most float noise, not all: two values on either side of a rounding boundary still hash differently.

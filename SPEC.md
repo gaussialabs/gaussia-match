@@ -90,7 +90,7 @@ Rules:
 
 When the pair disagrees, the job goes to a third node and the outlier is flagged.
 
-1. In `needs_tiebreak` the coordinator calls `assignTiebreak(wallet, now)`. The wallet must not have held any slot on this job (`duplicate_wallet`). Use `assignNodes` with `exclude` set to `job.usedWallets()` to pick it deterministically (from v0.4.0).
+1. In `needs_tiebreak` the coordinator calls `assignTiebreak(wallet, now)`. The wallet must not have held any slot on this job (`duplicate_wallet`). Use `assignNodes` with `exclude` set to `job.usedWallets()` to pick it deterministically (see "Node assignment").
 2. Round 2 has one slot. It follows the same rules as round 1: commit within `commitWindow` of the assignment, reveal within `revealWindow` of the commitment, commit no-show → `needs_replacement`, reveal no-show → `expired`. The pair can't commit or reveal again (`not_assigned`).
 3. The third node's hash decides by 2-of-3 majority:
    - equal to one of the pair's hashes → `verified` with that hash; `agreed` = that pair node and the third node; the other pair node is listed in `outliers`.
@@ -98,6 +98,23 @@ When the pair disagrees, the job goes to a third node and the outlier is flagged
 4. A pair can't produce "equal to both": the two pair hashes differ by definition.
 
 Blindness in the tiebreak: by the time the third node is assigned, the pair has revealed. If the third node could see those two hashes before committing, it could copy one and always land in the majority. The revealed hashes must therefore be withheld from the third node until it commits. At launch the coordinator holds them. An on-chain version, where reveals are public, needs a different order (for example the third node committing before the pair reveals); that design is planned and not part of this spec yet.
+
+## Node assignment
+
+Which nodes get a job is decided by a hash, so anyone can recompute it from public inputs (`assignNodes`).
+
+Inputs: a `bytes32` seed, the `bytes32` job id, the set of candidate wallets, a count (2 for the pair) and an optional exclude list.
+
+1. Normalize every wallet. A wallet listed more than once counts once (reported in `duplicates`), so no wallet can hold two slots on one job by registering twice.
+2. Drop excluded wallets (reported in `excluded`).
+3. For each remaining wallet: `score = uint256(keccak256(abi.encode(bytes32 seed, bytes32 jobId, address wallet)))`.
+4. Sort by score ascending (ties, which need a keccak collision, go to the lower address). Select the first `count`.
+
+This is rendezvous hashing: the result depends only on the seed, the job and the set of wallets, never on list order. Adding or removing one wallet changes a job's pair only if that wallet ranks in its top `count`.
+
+The tiebreak node is `assignNodes` with `count: 1` and `exclude` = every wallet that already held a slot on the job. A replacement for a no-show works the same way.
+
+Choosing the seed: it must not be known when the node set is fixed, or someone could register wallets that score low for a target job. A block hash of a block after the node set was fixed is one option. A block hash is not perfect randomness: the block's producer has some influence over it. At launch the coordinator picks the seed and runs this selection; publishing the seed, the node set and the result lets anyone check it. A seed source that no single party controls is planned for the on-chain version.
 
 ## Event log
 
