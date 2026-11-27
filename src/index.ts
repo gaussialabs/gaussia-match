@@ -24,3 +24,4 @@ export {
   type Slot,
   type SlotStatus,
 } from "./job";
+export { ASSIGN_ABI, type AssignInput, type Assignment, assignNodes, nodeScore, type RankedNode } from "./assign";
