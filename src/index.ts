@@ -55,3 +55,13 @@ export {
   toFixed9,
   verifyCandidate,
 } from "./candidate";
+export {
+  type CompareReport,
+  compareSignal,
+  compareSignals,
+  extractSignals,
+  type Signal,
+  type SignalCompare,
+  type SignalDelta,
+  type Tolerances,
+} from "./tolerance";
