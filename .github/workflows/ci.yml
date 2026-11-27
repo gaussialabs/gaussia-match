@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+      - name: CLI smoke test
+        run: |
+          node dist/cli.js --version
+          salt=0x5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a
+          hash=abababababababababababababababababababababababababababababababab
+          c=$(node dist/cli.js commit --job-label job-1 --result-hash $hash --wallet 0x1111111111111111111111111111111111111111 --salt $salt --json | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).commit")
+          node dist/cli.js verify --commit $c --job-label job-1 --result-hash $hash --wallet 0x1111111111111111111111111111111111111111 --salt $salt
+      - name: CJS and ESM entry points load
+        run: |
+          node -e "if (typeof require('./dist/index.cjs').commitHash !== 'function') process.exit(1)"
+          node --input-type=module -e "import('./dist/index.js').then(m => { if (typeof m.commitHash !== 'function') process.exit(1) })"
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
