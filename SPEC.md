@@ -18,7 +18,7 @@ Status: draft v0. Values may change before v1. Nothing on-chain is deployed.
 Canonical JSON v0:
 
 1. Values: `null`, `true`, `false`, numbers, strings, arrays and objects. No `NaN`, `Infinity` or `undefined`.
-2. Objects: keys sorted ascending by UTF-16 code units (the default JavaScript string sort, as in RFC 8785).
+2. Objects: keys sorted ascending by UTF-16 code units (the default JavaScript string sort, as in RFC 8785). Duplicate keys are an error: parsers disagree on which duplicate wins, so such a file could hash differently on two nodes. `parseJsonStrict` (used by every CLI command that reads JSON) refuses them.
 3. No whitespace anywhere.
 4. Strings: escaped as ECMAScript `JSON.stringify` does (`\"`, `\\`, `\b \f \n \r \t`, other control characters as lowercase `\u00xx`, everything else literal UTF-8).
 5. Numbers: every number is rounded to **6 decimal places**, half to even, on the exact binary value of the IEEE-754 double. It is then written with the fewest digits: no exponent, no trailing zeros, no trailing dot, and `-0` is `0`. Examples: `2.50` → `2.5`, `3.0` → `3`, `0.1 + 0.2` → `0.3`, `1/128` (`0.0078125`, an exact tie) → `0.007812`, `1e21` → `1000000000000000000000`, `4e-7` → `0`.

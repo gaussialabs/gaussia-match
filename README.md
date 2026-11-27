@@ -23,7 +23,7 @@ pnpm install                      # also builds dist/
 alias gaussia-match="node $PWD/dist/cli.js"
 ```
 
-`examples/` holds two illustrative results for the same job, written by two nodes in a different key order and with float noise in the last digits. The result fields are made up for the example: the real format belongs to the node software, which is not published yet. All output below is real.
+`examples/` holds three illustrative results for the same job (`node-a` and `node-b` differ only in key order and float noise in the last digits, `node-c` has slightly different numbers) and a node list. The result fields are made up for the example: the real format belongs to the node software, which is not published yet. All output below is real.
 
 **1. Hash a result.**
 
@@ -168,7 +168,7 @@ job.reveal(walletA, { resultHash, salt }, 20); // throws MatchError "early_revea
 job.commit(walletB, commitB, 30);            // reveals open, deadline 330
 job.reveal(walletA, revealA, 40);
 job.reveal(walletB, revealB, 50);
-job.outcome(); // { status: "verified", resultHash, agreed: [walletA, walletB], noShows: [] }
+job.outcome(); // { status: "verified", resultHash, agreed: [walletA, walletB], outliers: [], noShows: [] }
 ```
 
 A node that misses the commit deadline is flagged and its slot can go to a replacement (`job.replace(wallet, now)`). A node that misses the reveal deadline expires the job. If the pair disagrees, the job waits for a third node:
@@ -181,13 +181,13 @@ job.reveal(walletC, revealC, 80);
 job.outcome(); // { status: "verified", agreed: [walletA, walletC], outliers: [walletB], ... }
 ```
 
-Three different hashes end as `no_majority`: nobody is paid, nobody is flagged. The full rules are in [SPEC.md](SPEC.md#job-state-machine) and [SPEC.md](SPEC.md#third-node-tiebreak).
+Three different hashes end as `no_majority`: nobody is paid, nobody is flagged. Show nodes `job.publicSnapshot()`, which hides every revealed hash until the job closes, so the third node can't copy the pair. The rules are in SPEC.md: [job state machine](SPEC.md#job-state-machine) and [third-node tiebreak](SPEC.md#third-node-tiebreak).
 
 ESM and CJS, with types. The library has no Node built-ins (salts use Web Crypto), so it also runs in browsers and edge runtimes. The CLI needs Node 20+.
 
 ## Spec
 
-[SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json), the [result commitment](SPEC.md#result-commitment), the [job state machine](SPEC.md#job-state-machine) the [third-node tiebreak](SPEC.md#third-node-tiebreak) [node assignment](SPEC.md#node-assignment), [sealed votes](SPEC.md#sealed-votes), [sealed candidates](SPEC.md#sealed-candidates) and the [advisory tolerance compare](SPEC.md#tolerance-compare-advisory).
+[SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json), the [result commitment](SPEC.md#result-commitment), the [job state machine](SPEC.md#job-state-machine), the [third-node tiebreak](SPEC.md#third-node-tiebreak), [node assignment](SPEC.md#node-assignment), [sealed votes](SPEC.md#sealed-votes), [sealed candidates](SPEC.md#sealed-candidates) and the [advisory tolerance compare](SPEC.md#tolerance-compare-advisory).
 
 ## Test vectors
 
@@ -223,11 +223,12 @@ It is a library for a future contract to import. It is not deployed anywhere.
 
 ## Honest limits
 
-- This is a library and a CLI. It does not run a network, a job queue or a contract. At launch the Gaussia team runs the job coordinator, which uses this code; that role is shown openly in the app.
+- Gaussia itself is at concept stage: no nodes, pools or contracts are live yet.
+- This is a library and a CLI. It does not run a network, a job queue or a contract, and it does not include the job coordinator service, which the Gaussia team runs at launch.
 - Assignment is only as fair as its seed. At launch the coordinator picks the seed (for example a later block hash) and runs the selection; anyone can recheck it from the published seed and node list. A block producer has some influence over a block hash.
 - In a tiebreak the pair has already revealed. Whoever runs the job (the coordinator at launch) must keep those two hashes from the third node until it commits, or it could copy one. `job.publicSnapshot()` is the view to serve: it replaces every revealed hash with `null` until the job closes. Serving the full `snapshot()` instead is the operator's mistake to avoid.
 - No contract is deployed. `contracts/src/GaussiaMatch.sol` is a Solidity reference library, tested against the vectors; the on-chain job, escrow and sealing contracts that would use it are planned.
-- Rounding to 6 decimal places absorbs most float noise, not all: two values on either side of a rounding boundary still hash differently.
+- Rounding to 6 decimal places absorbs most float noise, not all: two values on either side of a rounding boundary still hash differently. Result files with duplicate keys are refused rather than guessed at.
 - The vote threshold is not decided yet, so `tally` requires you to pass one. The library does nothing about Sybil voters beyond an optional allow-list.
 - Candidate seals have no salt (see [SPEC.md](SPEC.md#sealed-candidates)). Nothing here writes a seal on-chain; the sealing contract is planned.
 - Specs are draft v0 and may change before v1.
