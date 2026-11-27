@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.7.0 · 2026-11-27
+
+- Advisory tolerance compare: `compareSignal` checks tic, period, epoch folded by whole periods, and relative depth against tolerances the caller passes (no defaults). `compareSignals` pairs two signal lists and reports leftovers. `extractSignals` reads three result shapes.
+- CLI `gaussia-match compare <a.json> <b.json> --period-tol --epoch-tol --depth-tol`, which also prints whether the result hashes are equal. Exit 1 when a signal has no partner.
+- `examples/result.node-c.json`: the same signal with slightly different numbers.
+- SPEC.md: "Tolerance compare (advisory)". Equal result hashes stay the only match rule.
+
 ## v0.6.0 · 2026-11-27
 
 - Sealed candidates: `candidateHash` = `keccak256(abi.encode(uint64 tic, uint256 period, uint256 epoch, uint256 depth, address[] finders))`. Period and epoch in days (epoch in BTJD), depth in ppm, all fixed point × 10^9, rounded half to even. Finders sorted by address, duplicates refused. Checked against a hand-built ABI encoding in the tests and against Foundry `cast` by hand.
