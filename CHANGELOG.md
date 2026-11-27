@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.9.2 · 2026-11-27
+
+- Fixed: a result file with a duplicate object key was hashed using whichever value `JSON.parse` kept (the last). Other parsers keep the first, so two nodes could hash the same file differently. New `parseJsonStrict` refuses duplicate keys at any depth, including escaped spellings like `"\u0061"` for `"a"`, and names the path. Every CLI command that reads JSON uses it (exit 2).
+- Fixed: CLI JSON files saved with a UTF-8 byte order mark were refused as invalid JSON; the BOM is now skipped.
+- SPEC.md canonical JSON rule 2: duplicate keys are an error.
+- README: the job outcome example now shows `outliers`, the spec links are fixed, and the limits say plainly that Gaussia is at concept stage and that the coordinator service is not part of this repo.
+
 ## v0.9.1 · 2026-11-27
 
 - Security: closes the tiebreak copy gap left to the operator in v0.3.0. New `MatchJob.publicSnapshot()` returns the state and event log with every revealed result hash set to `null` while the job is open, so a coordinator serving it can't leak the pair's hashes to the third node before it commits. Commitments stay visible. After the job closes nothing is hidden. Types `PublicJobSnapshot`, `PublicSlot`, `PublicJobEvent`.

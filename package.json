@@ -1,6 +1,6 @@
 {
   "name": "gaussia-match",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Blind matching for Gaussia: commit-reveal result commitments with EVM-compatible encoding, canonical JSON result hashes, deterministic node assignment, the two-node job state machine, the third-node tiebreak, sealed review votes, sealed candidate hashes and an advisory tolerance compare. Library and CLI.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/gaussialabs/gaussia-match#readme",
