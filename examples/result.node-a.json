@@ -1,0 +1,13 @@
+{
+  "job": "planet-hunt/example-0001",
+  "pipeline": "example",
+  "stars": [
+    {
+      "tic": 1000001,
+      "signals": [
+        { "period": 3.2860001, "epoch": 1325.7412, "depth": 412.4, "snr": 11.73 }
+      ]
+    },
+    { "tic": 1000002, "signals": [] }
+  ]
+}

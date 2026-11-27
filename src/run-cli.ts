@@ -1,0 +1,238 @@
+import { readFile } from "node:fs/promises";
+import { version } from "../package.json";
+import { canonicalJson, resultHash } from "./canonical";
+import { makeCommit, verifyReveal } from "./commit";
+import { InputError, idFromLabel, toBytes32, toResultHash32 } from "./hex";
+
+/** Exit codes. Documented in README "Exit codes". */
+export const EXIT = { ok: 0, failed: 1, usage: 2 } as const;
+
+class UsageError extends Error {}
+
+const HELP = `gaussia-match ${version}
+Blind two-node matching for Gaussia. Offline: nothing here talks to a network or a chain.
+
+Usage
+  gaussia-match commit --job <bytes32> --result-hash <hex> --wallet <addr> [--salt <bytes32>]
+                                            commitment for one job result (random salt if none given)
+  gaussia-match verify --commit <bytes32> --job <bytes32> --result-hash <hex> --wallet <addr> --salt <bytes32>
+                                            does a reveal open a commitment?
+  gaussia-match result-hash <result.json>   canonical JSON and its sha256 (the result_hash)
+
+Inputs
+  --job-label <text>      instead of --job: job id = keccak256(utf8(text))
+  --result <file.json>    instead of --result-hash: hash this result file first
+
+Options
+  --json                  machine-readable output on stdout
+  -h, --help              this help
+  -v, --version           print the version
+
+Exit codes
+  0  ok, or the check passed
+  1  a check failed (the reveal does not open the commitment)
+  2  usage or input error
+
+Spec: https://github.com/gaussialabs/gaussia-match/blob/main/SPEC.md
+`;
+
+const BOOL = new Set(["json", "help", "version"]);
+
+interface Args {
+  cmd: string | undefined;
+  positional: string[];
+  flags: Map<string, string[]>;
+}
+
+function parseArgs(argv: string[]): Args {
+  const a: Args = { cmd: undefined, positional: [], flags: new Map() };
+  for (let i = 0; i < argv.length; i++) {
+    const t = argv[i] as string;
+    let name: string | undefined;
+    let value: string | undefined;
+    if (t === "-h") name = "help";
+    else if (t === "-v") name = "version";
+    else if (t.startsWith("--")) {
+      const eq = t.indexOf("=");
+      name = eq === -1 ? t.slice(2) : t.slice(2, eq);
+      if (eq !== -1) value = t.slice(eq + 1);
+    }
+    if (name === undefined) {
+      if (a.cmd === undefined) a.cmd = t;
+      else a.positional.push(t);
+      continue;
+    }
+    if (BOOL.has(name)) {
+      if (value !== undefined) throw new UsageError(`--${name} takes no value`);
+      value = "true";
+    } else if (value === undefined) {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith("--")) throw new UsageError(`--${name} needs a value`);
+      value = next;
+      i++;
+    }
+    const list = a.flags.get(name) ?? [];
+    list.push(value);
+    a.flags.set(name, list);
+  }
+  return a;
+}
+
+class Flags {
+  constructor(
+    private readonly f: Map<string, string[]>,
+    allowed: string[],
+  ) {
+    const ok = new Set([...allowed, ...BOOL]);
+    for (const k of f.keys()) if (!ok.has(k)) throw new UsageError(`unknown option --${k}`);
+  }
+  has(k: string): boolean {
+    return this.f.has(k);
+  }
+  one(k: string): string | undefined {
+    const v = this.f.get(k);
+    if (v && v.length > 1) throw new UsageError(`--${k} given more than once`);
+    return v?.[0];
+  }
+  need(k: string): string {
+    const v = this.one(k);
+    if (v === undefined) throw new UsageError(`missing --${k}`);
+    return v;
+  }
+  all(k: string): string[] {
+    return this.f.get(k) ?? [];
+  }
+}
+
+interface Out {
+  code: number;
+  text: string;
+  json: unknown;
+}
+
+async function readJsonFile(path: string): Promise<unknown> {
+  let raw: string;
+  try {
+    raw = await readFile(path, "utf8");
+  } catch (e) {
+    throw new InputError(`cannot read ${path}: ${(e as Error).message}`);
+  }
+  try {
+    return JSON.parse(raw);
+  } catch (e) {
+    throw new InputError(`${path} is not valid JSON: ${(e as Error).message}`);
+  }
+}
+
+function jobId(f: Flags): string {
+  const hex = f.one("job");
+  const label = f.one("job-label");
+  if (hex !== undefined && label !== undefined) throw new UsageError("give --job or --job-label, not both");
+  if (label !== undefined) return idFromLabel(label);
+  if (hex === undefined) throw new UsageError("missing --job (or --job-label)");
+  return toBytes32(hex, "--job");
+}
+
+async function resultHashArg(f: Flags): Promise<string> {
+  const hex = f.one("result-hash");
+  const file = f.one("result");
+  if (hex !== undefined && file !== undefined) throw new UsageError("give --result-hash or --result, not both");
+  if (file !== undefined) return resultHash(await readJsonFile(file));
+  if (hex === undefined) throw new UsageError("missing --result-hash (or --result)");
+  return toResultHash32(hex, "--result-hash").slice(2);
+}
+
+const rows = (r: [string, string][]): string => {
+  const w = Math.max(...r.map(([k]) => k.length));
+  return r.map(([k, v]) => `${k.padEnd(w)}  ${v}`).join("\n");
+};
+
+async function cmdCommit(a: Args): Promise<Out> {
+  const f = new Flags(a.flags, ["job", "job-label", "result-hash", "result", "wallet", "salt"]);
+  const generated = !f.has("salt");
+  const c = makeCommit({
+    jobId: jobId(f),
+    resultHash: await resultHashArg(f),
+    wallet: f.need("wallet"),
+    salt: f.one("salt"),
+  });
+  const text = [
+    rows([
+      ["job", c.jobId],
+      ["result", c.resultHash],
+      ["wallet", c.wallet],
+      ["salt", c.salt],
+      ["commit", c.commit],
+    ]),
+    "",
+    generated
+      ? "Salt generated from the system CSPRNG. Keep it secret and keep it: you need it to reveal."
+      : "Salt given on the command line.",
+  ].join("\n");
+  return { code: EXIT.ok, text, json: { ...c, saltGenerated: generated } };
+}
+
+async function cmdVerify(a: Args): Promise<Out> {
+  const f = new Flags(a.flags, ["commit", "job", "job-label", "result-hash", "result", "wallet", "salt"]);
+  const commit = toBytes32(f.need("commit"), "--commit");
+  const reveal = { jobId: jobId(f), resultHash: await resultHashArg(f), wallet: f.need("wallet"), salt: f.need("salt") };
+  const ok = verifyReveal(commit, reveal);
+  const text = ok
+    ? `PASS  the reveal opens commitment ${commit}`
+    : `FAIL  the reveal does not open commitment ${commit}`;
+  return { code: ok ? EXIT.ok : EXIT.failed, text, json: { commit, valid: ok } };
+}
+
+async function cmdResultHash(a: Args): Promise<Out> {
+  new Flags(a.flags, []);
+  const file = a.positional[0];
+  if (!file || a.positional.length > 1) throw new UsageError("usage: gaussia-match result-hash <result.json>");
+  const value = await readJsonFile(file);
+  const canonical = canonicalJson(value);
+  const hash = resultHash(value);
+  const shown = canonical.length > 200 ? `${canonical.slice(0, 200)}… (${canonical.length} bytes)` : canonical;
+  return {
+    code: EXIT.ok,
+    text: rows([
+      ["file", file],
+      ["canonical", shown],
+      ["result_hash", hash],
+    ]),
+    json: { file, canonical, resultHash: hash },
+  };
+}
+
+const COMMANDS: Record<string, (a: Args) => Promise<Out>> = {
+  commit: cmdCommit,
+  verify: cmdVerify,
+  "result-hash": cmdResultHash,
+};
+
+/** Run the CLI. Returns the exit code; never calls process.exit. */
+export async function main(argv: string[]): Promise<number> {
+  let json = argv.includes("--json");
+  try {
+    const a = parseArgs(argv);
+    json = a.flags.has("json");
+    if (a.flags.has("version")) {
+      process.stdout.write(`${version}\n`);
+      return EXIT.ok;
+    }
+    if (a.flags.has("help") || a.cmd === undefined) {
+      process.stdout.write(HELP);
+      return a.cmd === undefined && !a.flags.has("help") ? EXIT.usage : EXIT.ok;
+    }
+    const run = COMMANDS[a.cmd];
+    if (!run) throw new UsageError(`unknown command "${a.cmd}". Run gaussia-match --help`);
+    const out = await run(a);
+    process.stdout.write(json ? `${JSON.stringify(out.json, null, 2)}\n` : `${out.text}\n`);
+    return out.code;
+  } catch (e) {
+    if (e instanceof UsageError || e instanceof InputError) {
+      if (json) process.stdout.write(`${JSON.stringify({ error: e.message }, null, 2)}\n`);
+      else process.stderr.write(`error: ${e.message}\n`);
+      return EXIT.usage;
+    }
+    throw e;
+  }
+}
