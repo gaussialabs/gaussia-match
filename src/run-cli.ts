@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { version } from "../package.json";
 import { assignNodes } from "./assign";
+import { candidateHash, encodeCandidateFields, fromFixed9 } from "./candidate";
 import { canonicalJson, resultHash } from "./canonical";
 import { makeCommit, verifyReveal } from "./commit";
 import { InputError, idFromLabel, toBytes32, toResultHash32 } from "./hex";
@@ -24,6 +25,8 @@ Usage
                                             deterministic node selection for one job
   gaussia-match vote --signal <bytes32> --choice <transit|not_transit|unsure> --wallet <addr> [--salt <bytes32>] [--commit <bytes32>]
                                             sealed review vote: commitment, or check a reveal with --commit
+  gaussia-match candidate --tic <id> --period <days> --epoch <btjd> --depth <ppm> --finder <addr>... [--seal <bytes32>]
+                                            sealed candidate hash, or check a reveal against a seal with --seal
 
 Inputs
   --job-label <text>      instead of --job: job id = keccak256(utf8(text))
@@ -277,12 +280,46 @@ async function cmdVote(a: Args): Promise<Out> {
   return { code: EXIT.ok, text, json: { ...v, saltGenerated: generated } };
 }
 
+async function cmdCandidate(a: Args): Promise<Out> {
+  const f = new Flags(a.flags, ["tic", "period", "epoch", "depth", "finder", "seal"]);
+  const finders = f.all("finder").flatMap((x) => x.split(",")).map((x) => x.trim()).filter(Boolean);
+  if (finders.length === 0) throw new UsageError("missing --finder (repeat it, or give a comma-separated list)");
+  const c = { tic: f.need("tic"), period: f.need("period"), epoch: f.need("epoch"), depth: f.need("depth"), finders };
+  const e = encodeCandidateFields(c);
+  const hash = candidateHash(c);
+  const fixed = {
+    tic: e.tic.toString(),
+    period: e.period.toString(),
+    epoch: e.epoch.toString(),
+    depth: e.depth.toString(),
+    finders: e.finders,
+  };
+  const table = rows([
+    ["tic", fixed.tic],
+    ["period", `${fixed.period}  (${fromFixed9(e.period)} d)`],
+    ["epoch", `${fixed.epoch}  (${fromFixed9(e.epoch)} BTJD)`],
+    ["depth", `${fixed.depth}  (${fromFixed9(e.depth)} ppm)`],
+    ["finders", e.finders.join(", ")],
+    ["hash", hash],
+  ]);
+  const seal = f.one("seal");
+  if (seal === undefined) return { code: EXIT.ok, text: table, json: { ...fixed, scale: 9, candidateHash: hash } };
+  const sealHex = toBytes32(seal, "--seal");
+  const ok = sealHex === hash;
+  return {
+    code: ok ? EXIT.ok : EXIT.failed,
+    text: `${table}\n\n${ok ? "PASS  matches seal" : "FAIL  does not match seal"} ${sealHex}`,
+    json: { ...fixed, scale: 9, candidateHash: hash, seal: sealHex, valid: ok },
+  };
+}
+
 const COMMANDS: Record<string, (a: Args) => Promise<Out>> = {
   commit: cmdCommit,
   verify: cmdVerify,
   "result-hash": cmdResultHash,
   assign: cmdAssign,
   vote: cmdVote,
+  candidate: cmdCandidate,
 };
 
 /** Run the CLI. Returns the exit code; never calls process.exit. */

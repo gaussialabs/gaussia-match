@@ -42,3 +42,16 @@ export {
   verifyVoteReveal,
   voteCommitHash,
 } from "./votes";
+export {
+  CANDIDATE_ABI,
+  CANDIDATE_DECIMALS,
+  type Candidate,
+  candidateHash,
+  type EncodedCandidate,
+  encodeCandidate,
+  encodeCandidateFields,
+  fromFixed9,
+  normalizeFinders,
+  toFixed9,
+  verifyCandidate,
+} from "./candidate";
