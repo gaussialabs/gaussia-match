@@ -99,7 +99,7 @@ When the pair disagrees, the job goes to a third node and the outlier is flagged
    - equal to neither → `no_majority` (terminal): nobody is paid and nobody is flagged, because no result has two votes.
 4. A pair can't produce "equal to both": the two pair hashes differ by definition.
 
-Blindness in the tiebreak: by the time the third node is assigned, the pair has revealed. If the third node could see those two hashes before committing, it could copy one and always land in the majority. The revealed hashes must therefore be withheld from the third node until it commits. At launch the coordinator holds them. An on-chain version, where reveals are public, needs a different order (for example the third node committing before the pair reveals); that design is planned and not part of this spec yet.
+Blindness in the tiebreak: by the time the third node is assigned, the pair has revealed. If the third node could see those two hashes before committing, it could copy one and always land in the majority. The revealed hashes must therefore be withheld from the third node until it commits. At launch the coordinator holds them. `publicSnapshot()` is the view meant for nodes and the public: while the job is open, every revealed result hash in slots and events is `null`; commitments stay visible because they hide the result. After the job closes, nothing is hidden. An on-chain version, where reveals are public, needs a different order (for example the third node committing before the pair reveals); that design is planned and not part of this spec yet.
 
 ## Node assignment
 

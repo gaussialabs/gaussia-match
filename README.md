@@ -225,7 +225,7 @@ It is a library for a future contract to import. It is not deployed anywhere.
 
 - This is a library and a CLI. It does not run a network, a job queue or a contract. At launch the Gaussia team runs the job coordinator, which uses this code; that role is shown openly in the app.
 - Assignment is only as fair as its seed. At launch the coordinator picks the seed (for example a later block hash) and runs the selection; anyone can recheck it from the published seed and node list. A block producer has some influence over a block hash.
-- In a tiebreak the pair has already revealed. Whoever runs the job (the coordinator at launch) must keep those two hashes from the third node until it commits, or it could copy one. The library records them; withholding them is the operator's job.
+- In a tiebreak the pair has already revealed. Whoever runs the job (the coordinator at launch) must keep those two hashes from the third node until it commits, or it could copy one. `job.publicSnapshot()` is the view to serve: it replaces every revealed hash with `null` until the job closes. Serving the full `snapshot()` instead is the operator's mistake to avoid.
 - No contract is deployed. `contracts/src/GaussiaMatch.sol` is a Solidity reference library, tested against the vectors; the on-chain job, escrow and sealing contracts that would use it are planned.
 - Rounding to 6 decimal places absorbs most float noise, not all: two values on either side of a rounding boundary still hash differently.
 - The vote threshold is not decided yet, so `tally` requires you to pass one. The library does nothing about Sybil voters beyond an optional allow-list.
