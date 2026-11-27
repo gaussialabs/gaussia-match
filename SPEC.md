@@ -165,6 +165,23 @@ Reveal check (`verifyCandidate`): recompute the hash from the revealed values an
 
 Hidden until revealed, and its limit: there is no salt. The hash hides the values because guessing them means guessing a star, a period and an epoch to a nanoday and a depth to 10^-9 ppm at once. Someone who already has the exact same numbers (for example a node that ran the same job) can confirm a guess, but such a node is a finder already. When the reveal happens is not decided yet (whitepaper: "reveal timing TBD").
 
+## Tolerance compare (advisory)
+
+The match rule is equal `result_hash`, and only that. The tolerance compare exists to explain a mismatch: did the two nodes find the same signals with slightly different numbers, or different signals? It never verifies, pays or flags anyone.
+
+`compareSignal(a, b, tol)` for two decoded signals `{ tic, period, epoch, depth }` (units as in "Sealed candidates"):
+
+- `tic` must be equal.
+- `|period_a − period_b| ≤ tol.period` (days).
+- Epoch: `Δ = epoch_b − epoch_a`, `P = (period_a + period_b) / 2`, `cycles = round(Δ / P)`, residual `|Δ − cycles × P| ≤ tol.epoch` (days). Two nodes may report different transits of the same planet.
+- `|depth_a − depth_b| / max(|depth_a|, |depth_b|) ≤ tol.depthRel`.
+
+`compareSignals(a[], b[], tol)` pairs lists greedily: each signal in `a`, in order, takes the unused signal in `b` that matches with the lowest sum of (delta / tolerance). Leftovers are `onlyA` / `onlyB`; `agree` means none are left.
+
+All three tolerances are required. Gaussia has not fixed values for them, so the library has no defaults.
+
+`extractSignals` accepts three shapes, because the node result format is not published yet: an array of signals, `{ signals: [...] }`, or `{ stars: [{ tic, signals: [...] }] }`.
+
 ## Event log
 
 The event log (`events`) records every assignment, commitment, reveal, no-show and close with its time, so a run can be audited or replayed.

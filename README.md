@@ -11,8 +11,9 @@ This library is that commit-reveal step and the rules around it, in TypeScript, 
 - **Deterministic assignment.** `keccak256(abi.encode(seed, jobId, wallet))` per wallet, lowest scores win, duplicate wallets counted once. Anyone can recompute who should have got a job.
 - **Sealed votes.** Reviewers commit `transit`, `not_transit` or `unsure` with a salt, reveal only after commits close, and the tally applies a threshold you pass in. Reveals that don't match are refused.
 - **Sealed candidates.** `keccak256(abi.encode(tic, period, epoch, depth, finders[]))` with 9-decimal fixed point, finders sorted, and a check that a revealed candidate matches its seal.
+- **Tolerance compare (advisory).** When two hashes differ, check whether the decoded results still found the same signals (period, epoch folded by whole periods, depth) within tolerances you choose. It explains a mismatch; it never verifies a job.
 - **Canonical result hash.** Sorted keys, every number rounded half-even to 6 places, sha256. Two honest runs whose floats differ only in the last bits hash the same.
-- **CLI.** `gaussia-match commit | verify | result-hash | assign | vote | candidate`, offline, `--json` everywhere.
+- **CLI.** `gaussia-match commit | verify | result-hash | assign | vote | candidate | compare`, offline, `--json` everywhere.
 
 ## Quickstart
 
@@ -102,7 +103,24 @@ hash     0x61cf96b31b118dac0542ec71f65955c0c6f66dd88fc2bab02942a53d3f43931c
 
 Add `--seal <hash>` to check revealed values against a seal: `PASS` exits 0, `FAIL` exits 1.
 
-**6. A sealed review vote.**
+**6. Why did two results not match?** `examples/result.node-c.json` found the same signal with slightly different numbers, and reported the next transit as its epoch. The hashes differ, so the job would go to a tiebreak; the advisory compare shows the signal is the same within the tolerances given:
+
+```console
+$ gaussia-match compare examples/result.node-a.json examples/result.node-c.json \
+    --period-tol 0.001 --epoch-tol 0.01 --depth-tol 0.05
+a          examples/result.node-a.json  (1 signal, result_hash a8de9a2afcec…)
+b          examples/result.node-c.json  (1 signal, result_hash ef1e053ca554…)
+hashes     differ: this job would go to a tiebreak
+tolerance  period 0.001 d, epoch 0.01 d, depth 5%
+
+  MATCH  tic 1000001 P=3.2860001  dP=0.0000399 d  dT0=0.0000800 d (1 cycles)  dDepth=0.630%
+
+AGREE  1 matched, 0 only in a, 0 only in b (advisory: only equal result hashes verify a job)
+```
+
+The tolerances above are example values, not Gaussia parameters.
+
+**7. A sealed review vote.**
 
 ```console
 $ gaussia-match vote --signal-label signal/example-0001 --choice transit \
@@ -169,7 +187,7 @@ ESM and CJS, with types. The library has no Node built-ins (salts use Web Crypto
 
 ## Spec
 
-[SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json), the [result commitment](SPEC.md#result-commitment), the [job state machine](SPEC.md#job-state-machine) the [third-node tiebreak](SPEC.md#third-node-tiebreak) [node assignment](SPEC.md#node-assignment), [sealed votes](SPEC.md#sealed-votes) and [sealed candidates](SPEC.md#sealed-candidates).
+[SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json), the [result commitment](SPEC.md#result-commitment), the [job state machine](SPEC.md#job-state-machine) the [third-node tiebreak](SPEC.md#third-node-tiebreak) [node assignment](SPEC.md#node-assignment), [sealed votes](SPEC.md#sealed-votes), [sealed candidates](SPEC.md#sealed-candidates) and the [advisory tolerance compare](SPEC.md#tolerance-compare-advisory).
 
 ## Exit codes
 
