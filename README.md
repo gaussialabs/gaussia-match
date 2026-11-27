@@ -1,0 +1,97 @@
+# gaussia-match
+
+Blind matching for [Gaussia](https://gaussia.app), the volunteer search for exoplanet candidates in open NASA TESS data. Every Gaussia job runs on two nodes, and a result only counts when both agree. A node first commits a hash of its result, and reveals it only after the other node has committed too, so neither can copy the other.
+
+This library is that commit-reveal step, in TypeScript, with the same encoding a Solidity contract would use.
+
+- **Result commitments.** `keccak256(abi.encode(jobId, resultHash, wallet, salt))`, bound to the node's wallet, with a 32-byte random salt.
+- **Reveal check.** `verifyReveal` tells you if a reveal opens a commitment.
+- **Canonical result hash.** Sorted keys, every number rounded half-even to 6 places, sha256. Two honest runs whose floats differ only in the last bits hash the same.
+- **CLI.** `gaussia-match commit | verify | result-hash`, offline, `--json` everywhere.
+
+## Quickstart
+
+```sh
+git clone https://github.com/gaussialabs/gaussia-match && cd gaussia-match
+pnpm install                      # also builds dist/
+alias gaussia-match="node $PWD/dist/cli.js"
+```
+
+`examples/` holds two illustrative results for the same job, written by two nodes in a different key order and with float noise in the last digits. The result fields are made up for the example: the real format belongs to the node software, which is not published yet. All output below is real.
+
+**1. Hash a result.**
+
+```console
+$ gaussia-match result-hash examples/result.node-a.json
+file         examples/result.node-a.json
+canonical    {"job":"planet-hunt/example-0001","pipeline":"example","stars":[{"signals":[{"depth":412.4,"epoch":1325.7412,"period":3.286,"snr":11.73}],"tic":1000001},{"signals":[],"tic":1000002}]}
+result_hash  a8de9a2afcec87d4005d46126037f4df5747fb0e2185c57349254ead46536d9b
+
+$ gaussia-match result-hash examples/result.node-b.json
+...
+result_hash  a8de9a2afcec87d4005d46126037f4df5747fb0e2185c57349254ead46536d9b
+```
+
+Same hash: `3.28600009999` and `3.2860001` both round to `3.286`.
+
+**2. Commit to it.** Without `--salt`, a fresh salt comes from the system CSPRNG.
+
+```console
+$ gaussia-match commit --job-label planet-hunt/example-0001 --result examples/result.node-a.json --wallet 0x1111111111111111111111111111111111111111
+job     0x9841a938a4dfaaed48a2fd1ce2df9fc2129b86032e976c3f39107ab380f55a74
+result  0xa8de9a2afcec87d4005d46126037f4df5747fb0e2185c57349254ead46536d9b
+wallet  0x1111111111111111111111111111111111111111
+salt    0x689e38404ac4a0ac74cbe93b8e821181b1cfc8ec47518a9bc346e4737abf57b1
+commit  0xca07b46a1a89115fafb04d75bc3f739ea8c8dc5d3b1406cfa3aa3662b44efd78
+
+Salt generated from the system CSPRNG. Keep it secret and keep it: you need it to reveal.
+```
+
+**3. Check a reveal.**
+
+```console
+$ gaussia-match verify --commit 0xca07b46a1a89115fafb04d75bc3f739ea8c8dc5d3b1406cfa3aa3662b44efd78 \
+    --job-label planet-hunt/example-0001 --result examples/result.node-a.json \
+    --wallet 0x1111111111111111111111111111111111111111 \
+    --salt 0x689e38404ac4a0ac74cbe93b8e821181b1cfc8ec47518a9bc346e4737abf57b1
+PASS  the reveal opens commitment 0xca07b46a1a89115fafb04d75bc3f739ea8c8dc5d3b1406cfa3aa3662b44efd78
+```
+
+Change any field (another wallet, another salt, another result) and it prints `FAIL` and exits 1.
+
+## Library
+
+```ts
+import { makeCommit, verifyReveal, resultHash, idFromLabel } from "gaussia-match";
+
+const jobId = idFromLabel("planet-hunt/example-0001");
+const hash = resultHash(result);                       // 64 hex chars
+const c = makeCommit({ jobId, resultHash: hash, wallet }); // { commit, salt, ... }
+// publish c.commit, keep c.salt
+verifyReveal(c.commit, { jobId, resultHash: hash, wallet, salt: c.salt }); // true
+```
+
+ESM and CJS, with types. The library has no Node built-ins (salts use Web Crypto), so it also runs in browsers and edge runtimes. The CLI needs Node 20+.
+
+## Spec
+
+[SPEC.md](SPEC.md) defines every hash so it can be recomputed without this code: [canonical JSON](SPEC.md#canonical-json) and the [result commitment](SPEC.md#result-commitment).
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | ok, or the check passed |
+| 1 | a check failed |
+| 2 | usage or input error |
+
+## Honest limits
+
+- This is a library and a CLI. It does not run a network, a job queue or a contract. At launch the Gaussia team runs the job coordinator, which uses this code; that role is shown openly in the app.
+- The on-chain verifier contract is planned, not deployed. The encoding is plain `abi.encode` so it can verify these commitments without changes.
+- Rounding to 6 decimal places absorbs most float noise, not all: two values on either side of a rounding boundary still hash differently.
+- Specs are draft v0 and may change before v1.
+
+## License
+
+Apache-2.0
