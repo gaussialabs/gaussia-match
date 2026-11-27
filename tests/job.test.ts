@@ -226,3 +226,33 @@ describe("job state machine", () => {
     expect(() => new MatchJob({ jobId, nodes: [A, A.toUpperCase().replace("0X", "0x")], start: 0, commitWindow: 1, revealWindow: 1 })).toThrow(MatchError);
   });
 });
+
+describe("public snapshot", () => {
+  it("hides revealed hashes from a tiebreak node until the job closes", () => {
+    const job = newJob();
+    const a = node(A, GOOD);
+    const b = node(B, BAD);
+    job.commit(A, a.commit, 1001);
+    job.commit(B, b.commit, 1002);
+    job.reveal(A, a.reveal, 1003);
+    job.reveal(B, b.reveal, 1004);
+    job.assignTiebreak(C, 1005);
+    const pub = job.publicSnapshot();
+    expect(pub.redacted).toBe(true);
+    const text = JSON.stringify(pub);
+    expect(text).not.toContain(GOOD);
+    expect(text).not.toContain(BAD);
+    expect(pub.slots.map((s) => s.resultHash)).toEqual([null, null, undefined]);
+    expect(pub.slots[0]?.commit).toBe(a.commit); // commitments stay visible
+    expect(pub.events.find((e) => e.type === "mismatch")).toMatchObject({ hashes: [null, null] });
+    // the private snapshot still has them
+    expect(JSON.stringify(job.snapshot())).toContain(GOOD);
+
+    const c = node(C, GOOD);
+    job.commit(C, c.commit, 1010);
+    job.reveal(C, c.reveal, 1020);
+    const done = job.publicSnapshot();
+    expect(done.redacted).toBe(false);
+    expect(done.slots.map((s) => s.resultHash)).toEqual([`0x${GOOD}`, `0x${BAD}`, `0x${GOOD}`]);
+  });
+});

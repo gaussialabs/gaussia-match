@@ -21,6 +21,9 @@ export {
   type MatchErrorCode,
   MatchJob,
   type MatchJobConfig,
+  type PublicJobEvent,
+  type PublicJobSnapshot,
+  type PublicSlot,
   type Slot,
   type SlotStatus,
 } from "./job";

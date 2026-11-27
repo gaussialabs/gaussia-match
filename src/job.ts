@@ -105,6 +105,22 @@ export interface JobSnapshot {
   outcome?: JobOutcome;
 }
 
+/** A slot as shown publicly: `resultHash` is null while the job is open. */
+export type PublicSlot = Omit<Slot, "resultHash"> & { resultHash?: Hex | null };
+
+/** An event as shown publicly: revealed hashes are null while the job is open. */
+export type PublicJobEvent =
+  | Exclude<JobEvent, { type: "revealed" } | { type: "mismatch" }>
+  | { type: "revealed"; at: number; wallet: Address; resultHash: Hex | null }
+  | { type: "mismatch"; at: number; hashes: (Hex | null)[] };
+
+export interface PublicJobSnapshot extends Omit<JobSnapshot, "slots"> {
+  slots: PublicSlot[];
+  events: PublicJobEvent[];
+  /** True while the job is open and hashes are hidden. */
+  redacted: boolean;
+}
+
 const TERMINAL: ReadonlySet<JobStatus> = new Set(["verified", "no_majority", "expired"]);
 
 const num = (x: number, name: string): number => {
@@ -193,6 +209,30 @@ export class MatchJob {
       revealDeadline: this.revealDeadline,
       slots: this.slotList.map((s) => ({ ...s })),
       outcome: this.outcome(),
+    };
+  }
+
+  /**
+   * The state that is safe to show anyone while the job is open: the same as
+   * `snapshot()` plus the event log, but every revealed result hash is
+   * replaced by `null` until the job is closed. Commitments stay visible
+   * (they hide the result). Serve this to nodes, not `snapshot()`: in a
+   * tiebreak the third node must not see the pair's hashes before it
+   * commits. Once the job is closed, nothing is hidden.
+   */
+  publicSnapshot(): PublicJobSnapshot {
+    const snap = this.snapshot();
+    const redacted = !TERMINAL.has(this.st);
+    const hide = <T>(v: T): T | null => (redacted ? null : v);
+    return {
+      ...snap,
+      redacted,
+      slots: snap.slots.map((sl) => (sl.resultHash ? { ...sl, resultHash: hide(sl.resultHash) } : { ...sl })),
+      events: this.log.map((e): PublicJobEvent => {
+        if (e.type === "revealed") return { ...e, resultHash: hide(e.resultHash) };
+        if (e.type === "mismatch") return { ...e, hashes: e.hashes.map((h) => hide(h)) };
+        return { ...e };
+      }),
     };
   }
 
